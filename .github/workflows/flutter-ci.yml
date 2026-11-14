@@ -24,22 +24,32 @@ jobs:
         working-directory: apps/customer
     steps:
       - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - name: Set up supported Flutter SDK
+        uses: subosito/flutter-action@v2
         with:
-          channel: stable
+          flutter-version: '3.38.5'
           cache: true
       - name: Generate Android platform files
         run: flutter create --platforms=android --org com.barberly --project-name barberly_customer .
-      - run: flutter pub get
-      - run: dart format lib test
-      - run: flutter analyze
-      - run: flutter test
-      - run: flutter build apk --debug
-      - uses: actions/upload-artifact@v4
+      - name: Resolve dependencies
+        run: flutter pub get
+      - name: Format Dart sources
+        run: dart format lib test
+      - name: Verify Dart formatting
+        run: dart format --output=none --set-exit-if-changed lib test
+      - name: Analyze customer app
+        run: flutter analyze
+      - name: Run customer tests
+        run: flutter test --reporter expanded
+      - name: Build customer debug APK
+        run: flutter build apk --debug
+      - name: Upload customer debug APK
+        uses: actions/upload-artifact@v4
         with:
           name: barberly-customer-debug-apk
           path: apps/customer/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
+          retention-days: 14
 
   barber:
     name: Barber app checks and Android debug APK
@@ -49,19 +59,29 @@ jobs:
         working-directory: apps/barber
     steps:
       - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
+      - name: Set up supported Flutter SDK
+        uses: subosito/flutter-action@v2
         with:
-          channel: stable
+          flutter-version: '3.38.5'
           cache: true
       - name: Generate Android platform files
         run: flutter create --platforms=android --org com.barberly --project-name barberly_barber .
-      - run: flutter pub get
-      - run: dart format lib test
-      - run: flutter analyze
-      - run: flutter test
-      - run: flutter build apk --debug
-      - uses: actions/upload-artifact@v4
+      - name: Resolve dependencies
+        run: flutter pub get
+      - name: Format Dart sources
+        run: dart format lib test
+      - name: Verify Dart formatting
+        run: dart format --output=none --set-exit-if-changed lib test
+      - name: Analyze barber app
+        run: flutter analyze
+      - name: Run barber tests
+        run: flutter test --reporter expanded
+      - name: Build barber debug APK
+        run: flutter build apk --debug
+      - name: Upload barber debug APK
+        uses: actions/upload-artifact@v4
         with:
           name: barberly-barber-debug-apk
           path: apps/barber/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
+          retention-days: 14
