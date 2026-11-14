@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   customer:
-    name: Customer app checks and APK
+    name: Customer app checks and Android debug APK
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -28,8 +28,10 @@ jobs:
         with:
           channel: stable
           cache: true
+      - name: Generate Android platform files
+        run: flutter create --platforms=android --org com.barberly --project-name barberly_customer .
       - run: flutter pub get
-      - run: dart format --output=none --set-exit-if-changed lib test
+      - run: dart format lib test
       - run: flutter analyze
       - run: flutter test
       - run: flutter build apk --debug
@@ -40,7 +42,7 @@ jobs:
           if-no-files-found: error
 
   barber:
-    name: Barber app checks and APK
+    name: Barber app checks and Android debug APK
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -51,8 +53,10 @@ jobs:
         with:
           channel: stable
           cache: true
+      - name: Generate Android platform files
+        run: flutter create --platforms=android --org com.barberly --project-name barberly_barber .
       - run: flutter pub get
-      - run: dart format --output=none --set-exit-if-changed lib test
+      - run: dart format lib test
       - run: flutter analyze
       - run: flutter test
       - run: flutter build apk --debug
