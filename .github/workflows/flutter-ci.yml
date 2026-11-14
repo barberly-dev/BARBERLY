@@ -29,6 +29,11 @@ jobs:
         with:
           flutter-version: '3.38.5'
           cache: true
+      - name: Set up Java 17 for Android builds
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
       - name: Generate Android platform files
         run: flutter create --platforms=android --org com.barberly --project-name barberly_customer .
       - name: Resolve dependencies
@@ -64,6 +69,11 @@ jobs:
         with:
           flutter-version: '3.38.5'
           cache: true
+      - name: Set up Java 17 for Android builds
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
       - name: Generate Android platform files
         run: flutter create --platforms=android --org com.barberly --project-name barberly_barber .
       - name: Resolve dependencies
