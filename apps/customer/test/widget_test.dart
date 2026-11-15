@@ -2,6 +2,10 @@ import 'package:barberly_core/barberly_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('active queue includes only reservations that still occupy a place', () {
+    expect(activeReservationStatuses, ['waiting', 'called', 'serving']);
+  });
+
   test('normalizes Algerian phone numbers to E.164', () {
     expect(normalizeAlgerianPhone('0551 23 45 67'), '+213551234567');
     expect(normalizeAlgerianPhone('213551234567'), '+213551234567');
