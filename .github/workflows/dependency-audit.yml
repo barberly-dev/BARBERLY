@@ -1,0 +1,49 @@
+name: Backend dependency audit
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'functions/**'
+      - '.github/workflows/dependency-audit.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: Audit Functions dependencies
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: functions
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - name: Install dependencies
+        run: npm install
+      - name: Generate full dependency audit
+        run: npm audit --json > full-audit.json || true
+      - name: Report full and production-only advisories
+        run: |
+          npm audit --omit=dev --json > production-audit.json || true
+          node <<'NODE'
+          const fs = require('node:fs');
+          function report(file, label) {
+            const audit = JSON.parse(fs.readFileSync(file, 'utf8'));
+            const counts = audit.metadata?.vulnerabilities ?? {};
+            console.log(`\n${label}: ${counts.total ?? 0} total; ${counts.critical ?? 0} critical; ${counts.high ?? 0} high; ${counts.moderate ?? 0} moderate; ${counts.low ?? 0} low.`);
+            for (const [name, issue] of Object.entries(audit.vulnerabilities ?? {})) {
+              console.log(`- ${name}: ${issue.severity}; range ${issue.range}; fix ${JSON.stringify(issue.fixAvailable)}`);
+              for (const item of issue.via ?? []) {
+                if (typeof item === 'string') console.log(`  via: ${item}`);
+                else console.log(`  via: ${item.title ?? item.name ?? 'advisory'} (${item.url ?? 'no advisory URL'})`);
+              }
+            }
+          }
+          report('full-audit.json', 'All dependencies');
+          report('production-audit.json', 'Production dependencies only');
+          NODE
