@@ -1,4 +1,3 @@
-import 'package:barberly_customer/main.dart';
 import 'package:barberly_core/barberly_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 
