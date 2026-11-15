@@ -13,6 +13,16 @@ const _cream = Color(0xFFF7F5F0);
 const _muted = Color(0xFF77736B);
 const _line = Color(0xFFE8E3D9);
 
+/// Normalizes Algerian local and international phone number input to E.164.
+String normalizeAlgerianPhone(String input) {
+  var value = input.trim().replaceAll(RegExp(r'[\\s().-]'), '');
+  if (value.startsWith('00')) value = '+${value.substring(2)}';
+  if (value.startsWith('+')) return value;
+  if (value.startsWith('213')) return '+$value';
+  if (value.startsWith('0')) value = value.substring(1);
+  return '+213$value';
+}
+
 class BarberlyFirebase {
   static String? error;
   static Future<bool> initialize({required String appId}) async {
@@ -224,16 +234,13 @@ class _PhoneAuthPageState extends State<_PhoneAuthPage> {
   @override
   void dispose() { _phone.dispose(); _name.dispose(); _code.dispose(); super.dispose(); }
 
-  String _normalizedPhone() {
-    var value = _phone.text.trim().replaceAll(' ', '').replaceAll('-', '');
-    if (value.startsWith('+')) return value;
-    if (value.startsWith('0')) value = value.substring(1);
-    return '+213$value';
-  }
+  String _normalizedPhone() => normalizeAlgerianPhone(_phone.text);
 
   Future<void> _sendCode() async {
-    if (_name.text.trim().length < 2) { setState(() => _error = 'أدخل اسمك الكامل أولاً.'); return; }
-    if (_phone.text.trim().length < 8) { setState(() => _error = 'أدخل رقم هاتف صحيحاً.'); return; }
+    if (_phone.text.trim().replaceAll(RegExp(r'[^0-9]'), '').length < 8) {
+      setState(() => _error = 'أدخل رقم هاتف صحيحاً.');
+      return;
+    }
     setState(() { _busy = true; _error = null; });
     try {
       await FirebaseAuth.instance.verifyPhoneNumber(
