@@ -23,6 +23,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   customer:
     name: Customer release checks and split APKs
@@ -116,7 +120,7 @@ jobs:
           retention-days: 14
 
   functions:
-    name: Cloud Functions type checks
+    name: Cloud Functions checks and unit tests
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -127,4 +131,4 @@ jobs:
         with:
           node-version: '22'
       - run: npm install
-      - run: npm run build
+      - run: npm test
