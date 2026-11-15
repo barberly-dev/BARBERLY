@@ -213,8 +213,128 @@ class _AuthGate extends StatelessWidget {
     builder: (context, snapshot) {
       if (snapshot.connectionState == ConnectionState.waiting) return const _LoadingPage();
       final user = snapshot.data;
-      return user == null ? _PhoneAuthPage(role: role) : childBuilder(user);
+      return user == null
+          ? _PhoneAuthPage(role: role)
+          : _ProfileGate(user: user, role: role, child: childBuilder(user));
     },
+  );
+}
+
+
+class _ProfileGate extends StatelessWidget {
+  const _ProfileGate({required this.user, required this.role, required this.child});
+  final User user;
+  final String role;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+    stream: FirebaseFirestore.instance.collection('profiles').doc(user.uid).snapshots(),
+    builder: (context, snapshot) {
+      if (snapshot.hasError) return _InfoPage(title: 'تعذر تحميل الحساب', message: _friendlyError(snapshot.error!));
+      if (!snapshot.hasData) return const _LoadingPage();
+      if (!snapshot.data!.exists) return _ProfileCompletionPage(user: user, role: role);
+      final profileRole = snapshot.data!.data()?['role'];
+      if (profileRole != role) return _RoleMismatchPage();
+      return child;
+    },
+  );
+}
+
+class _ProfileCompletionPage extends StatefulWidget {
+  const _ProfileCompletionPage({required this.user, required this.role});
+  final User user;
+  final String role;
+
+  @override
+  State<_ProfileCompletionPage> createState() => _ProfileCompletionPageState();
+}
+
+class _ProfileCompletionPageState extends State<_ProfileCompletionPage> {
+  final _name = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() { _name.dispose(); super.dispose(); }
+
+  Future<void> _save() async {
+    final name = _name.text.trim();
+    if (name.length < 2) {
+      setState(() => _error = 'أدخل اسمك الكامل لإكمال إنشاء الحساب.');
+      return;
+    }
+    final phone = widget.user.phoneNumber;
+    if (phone == null || phone.isEmpty) {
+      setState(() => _error = 'تعذر قراءة رقم الهاتف الموثق. سجّل الخروج وحاول التحقق مجدداً.');
+      return;
+    }
+    setState(() { _busy = true; _error = null; });
+    try {
+      await FirebaseFirestore.instance.collection('profiles').doc(widget.user.uid).set({
+        'uid': widget.user.uid,
+        'displayName': name,
+        'phoneNumber': phone,
+        'role': widget.role,
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    } catch (e) {
+      if (mounted) setState(() { _busy = false; _error = _friendlyError(e); });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(child: Center(child: SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 430), child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const _BrandMark(), const SizedBox(height: 30),
+          Text('أكمل إنشاء حسابك', textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineSmall),
+          const SizedBox(height: 8),
+          const Text('تم التحقق من رقم هاتفك. أدخل اسمك مرة واحدة للمتابعة.', textAlign: TextAlign.center),
+          const SizedBox(height: 24),
+          TextField(controller: _name, textInputAction: TextInputAction.done, decoration: const InputDecoration(labelText: 'الاسم الكامل', prefixIcon: Icon(Icons.person_outline))),
+          const SizedBox(height: 16),
+          FilledButton(onPressed: _busy ? null : _save, child: _busy ? const _ButtonLoader() : const Text('حفظ ومتابعة')),
+          if (_error != null) Padding(padding: const EdgeInsets.only(top: 14), child: Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.red))),
+          const SizedBox(height: 18),
+          TextButton(onPressed: _busy ? null : () => FirebaseAuth.instance.signOut(), child: const Text('تسجيل الخروج')),
+        ],
+      )),
+    ))),
+  );
+}
+
+class _RoleMismatchPage extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(child: Center(child: Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const _BrandMark(), const SizedBox(height: 24),
+        const Text('نوع الحساب غير متوافق مع هذا التطبيق', textAlign: TextAlign.center, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+        const SizedBox(height: 10),
+        const Text('استخدم تطبيق الحلاق أو تطبيق الزبون المطابق لحسابك.', textAlign: TextAlign.center),
+        const SizedBox(height: 20),
+        FilledButton(onPressed: () => FirebaseAuth.instance.signOut(), child: const Text('تسجيل الخروج')),
+      ]),
+    ))),
+  );
+}
+
+class _InfoPage extends StatelessWidget {
+  const _InfoPage({required this.title, required this.message});
+  final String title;
+  final String message;
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(child: Center(child: Padding(
+      padding: const EdgeInsets.all(24),
+      child: _InfoCard(icon: Icons.error_outline, title: title, body: message),
+    ))),
   );
 }
 
@@ -231,7 +351,6 @@ class _PhoneAuthPageState extends State<_PhoneAuthPage> {
   final _code = TextEditingController();
   String? _verificationId;
   bool _busy = false;
-  bool _needsName = false;
   String? _error;
 
   @override
@@ -284,10 +403,8 @@ class _PhoneAuthPageState extends State<_PhoneAuthPage> {
         if (_name.text.trim().isNotEmpty) await ref.update({'displayName': _name.text.trim(), 'updatedAt': FieldValue.serverTimestamp()});
       } else if (_name.text.trim().isNotEmpty) {
         await _createProfile(user);
-      } else {
-        setState(() { _needsName = true; _busy = false; });
-        return;
       }
+      // New users who did not enter a name are routed by _ProfileGate to profile completion.
       if (mounted) setState(() => _busy = false);
     } catch (e) {
       if (mounted) setState(() { _busy = false; _error = _friendlyError(e); });
@@ -300,7 +417,7 @@ class _PhoneAuthPageState extends State<_PhoneAuthPage> {
       'phoneNumber': user.phoneNumber ?? _normalizedPhone(), 'role': widget.role,
       'createdAt': FieldValue.serverTimestamp(), 'updatedAt': FieldValue.serverTimestamp(),
     });
-    if (mounted) setState(() { _needsName = false; _busy = false; });
+    if (mounted) setState(() => _busy = false);
   }
 
   String _authError(FirebaseAuthException exception) {
@@ -326,38 +443,19 @@ class _PhoneAuthPageState extends State<_PhoneAuthPage> {
           const SizedBox(height: 8),
           const Text('سجّل الدخول برقم هاتفك لتأمين حسابك ومتابعة بياناتك.', textAlign: TextAlign.center),
           const SizedBox(height: 26),
-          if (_needsName) ...[
-            TextField(controller: _name, textInputAction: TextInputAction.done, decoration: const InputDecoration(labelText: 'الاسم الكامل', prefixIcon: Icon(Icons.person_outline))),
-            const SizedBox(height: 14),
-            FilledButton(
-              onPressed: _busy ? null : () {
-                final user = FirebaseAuth.instance.currentUser;
-                if (_name.text.trim().isEmpty || user == null) {
-                  setState(() => _error = 'أدخل اسمك الكامل.');
-                } else {
-                  setState(() => _busy = true);
-                  _createProfile(user).catchError((e) {
-                    if (mounted) setState(() { _busy = false; _error = _friendlyError(e); });
-                  });
-                }
-              },
-              child: _busy ? const _ButtonLoader() : const Text('إنشاء الحساب'),
-            ),
-          ] else ...[
-            TextField(controller: _name, textInputAction: TextInputAction.next, decoration: const InputDecoration(labelText: 'الاسم الكامل (للحساب الجديد)', prefixIcon: Icon(Icons.person_outline))),
+          TextField(controller: _name, textInputAction: TextInputAction.next, decoration: const InputDecoration(labelText: 'الاسم الكامل (للحساب الجديد، اختياري للدخول)', prefixIcon: Icon(Icons.person_outline))),
+          const SizedBox(height: 13),
+          TextField(controller: _phone, keyboardType: TextInputType.phone, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'رقم الهاتف', hintText: '05XXXXXXXX', prefixIcon: Icon(Icons.phone_outlined))),
+          if (_verificationId != null) ...[
             const SizedBox(height: 13),
-            TextField(controller: _phone, keyboardType: TextInputType.phone, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'رقم الهاتف', hintText: '05XXXXXXXX', prefixIcon: Icon(Icons.phone_outlined))),
-            if (_verificationId != null) ...[
-              const SizedBox(height: 13),
-              TextField(controller: _code, keyboardType: TextInputType.number, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'رمز التحقق SMS', prefixIcon: Icon(Icons.sms_outlined))),
-            ],
-            const SizedBox(height: 18),
-            FilledButton(
-              onPressed: _busy ? null : (_verificationId == null ? _sendCode : _verifyCode),
-              child: _busy ? const _ButtonLoader() : Text(_verificationId == null ? 'إرسال رمز التحقق' : 'تأكيد الرمز والدخول'),
-            ),
-            if (_verificationId != null) TextButton(onPressed: _busy ? null : _sendCode, child: const Text('إعادة إرسال الرمز')),
+            TextField(controller: _code, keyboardType: TextInputType.number, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'رمز التحقق SMS', prefixIcon: Icon(Icons.sms_outlined))),
           ],
+          const SizedBox(height: 18),
+          FilledButton(
+            onPressed: _busy ? null : (_verificationId == null ? _sendCode : _verifyCode),
+            child: _busy ? const _ButtonLoader() : Text(_verificationId == null ? 'إرسال رمز التحقق' : 'تأكيد الرمز والدخول'),
+          ),
+          if (_verificationId != null) TextButton(onPressed: _busy ? null : _sendCode, child: const Text('إعادة إرسال الرمز')),
           if (_error != null) ...[
             const SizedBox(height: 14),
             Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.red)),
