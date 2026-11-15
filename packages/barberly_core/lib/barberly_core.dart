@@ -3,6 +3,7 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
@@ -87,7 +88,13 @@ class BarberlyCustomerApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'BARBERLY', debugShowCheckedModeBanner: false, theme: _theme(),
-    locale: const Locale('ar'), supportedLocales: const [Locale('ar')],
+    locale: const Locale('ar'),
+    supportedLocales: const [Locale('ar')],
+    localizationsDelegates: const [
+      GlobalMaterialLocalizations.delegate,
+      GlobalWidgetsLocalizations.delegate,
+      GlobalCupertinoLocalizations.delegate,
+    ],
     home: Directionality(
       textDirection: TextDirection.rtl,
       child: firebaseReady
