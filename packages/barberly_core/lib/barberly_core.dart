@@ -400,8 +400,10 @@ class _PhoneAuthPageState extends State<_PhoneAuthPage> {
           await FirebaseAuth.instance.signOut();
           throw Exception('هذا الرقم مرتبط بنوع حساب مختلف. استخدم التطبيق الصحيح.');
         }
-        if (_name.text.trim().isNotEmpty) await ref.update({'displayName': _name.text.trim(), 'updatedAt': FieldValue.serverTimestamp()});
-      } else if (_name.text.trim().isNotEmpty) {
+        if (_name.text.trim().length >= 2) {
+          await ref.update({'displayName': _name.text.trim(), 'updatedAt': FieldValue.serverTimestamp()});
+        }
+      } else if (_name.text.trim().length >= 2) {
         await _createProfile(user);
       }
       // New users who did not enter a name are routed by _ProfileGate to profile completion.
@@ -822,9 +824,13 @@ class _InvitationsTabState extends State<_InvitationsTab> {
     setState(() { _busy = true; _error = null; _token = null; });
     try {
       final result = await _call('createInvitation', {'shopId': widget.shopId});
+      if (!mounted) return;
       setState(() { _token = result['token'] as String?; _expiresAt = (result['expiresAtMillis'] as num?)?.toInt(); });
-    } catch (e) { setState(() => _error = _friendlyError(e)); }
-    finally { if (mounted) setState(() => _busy = false); }
+    } catch (e) {
+      if (mounted) setState(() => _error = _friendlyError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
   @override
   Widget build(BuildContext context) {
