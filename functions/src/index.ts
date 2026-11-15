@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { initializeApp } from 'firebase-admin/app';
 import { FieldValue, Timestamp, getFirestore } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { canTransitionReservation, isInvitationExpired, isTerminalReservationStatus } from './queue';
 
 initializeApp();
 const db = getFirestore();
@@ -112,7 +113,7 @@ export const joinShop = onCall({ region: REGION }, async (request) => {
     if (!invitation.exists) throw new HttpsError('not-found', 'رمز الدعوة غير صالح.');
     const invite = invitation.data()!;
     if (invite.used === true) throw new HttpsError('already-exists', 'تم استخدام رمز الدعوة من قبل.');
-    if (!(invite.expiresAt instanceof Timestamp) || invite.expiresAt.toMillis() < Date.now()) {
+    if (!(invite.expiresAt instanceof Timestamp) || isInvitationExpired(invite.expiresAt.toMillis())) {
       throw new HttpsError('deadline-exceeded', 'انتهت صلاحية رمز الدعوة. اطلب رمزاً جديداً من الحلاق.');
     }
     const shopId = String(invite.shopId);
@@ -261,16 +262,11 @@ export const transitionReservation = onCall({ region: REGION }, async (request) 
       throw new HttpsError('failed-precondition', 'لا يمكن إلغاء الدور بعد بدء الخدمة.');
     }
 
-    const transitions: Record<string, string[]> = {
-      waiting: ['called', 'cancelled', 'skipped'],
-      called: ['serving', 'cancelled', 'skipped'],
-      serving: ['completed'],
-    };
-    if (!customerCancel && !(transitions[String(data.status)] ?? []).includes(nextStatus)) {
+    if (!customerCancel && !canTransitionReservation(String(data.status), nextStatus)) {
       throw new HttpsError('failed-precondition', 'انتقال الحالة غير مسموح.');
     }
 
-    const terminal = ['completed', 'cancelled', 'skipped'].includes(nextStatus);
+    const terminal = isTerminalReservationStatus(nextStatus);
     const meta = await transaction.get(metaRef);
     const activeRef = data.customerId ? db.doc('activeReservations/' + String(data.customerId)) : null;
     const active = terminal && activeRef ? await transaction.get(activeRef) : null;
