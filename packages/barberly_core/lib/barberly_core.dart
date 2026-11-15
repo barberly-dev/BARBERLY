@@ -13,6 +13,9 @@ const _cream = Color(0xFFF7F5F0);
 const _muted = Color(0xFF77736B);
 const _line = Color(0xFFE8E3D9);
 
+/// Reservation states that still occupy a place in the shop queue.
+const activeReservationStatuses = <String>['waiting', 'called', 'serving'];
+
 /// Normalizes Algerian local and international phone number input to E.164.
 String normalizeAlgerianPhone(String input) {
   var value = input.trim().replaceAll(RegExp(r'[\s().-]'), '');
@@ -646,7 +649,7 @@ class _QueueTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final open = shop['status'] == 'open';
-    final queue = FirebaseFirestore.instance.collection('shops').doc(shopId).collection('reservations').orderBy('createdAt', descending: true).limit(100);
+    final queue = FirebaseFirestore.instance.collection('shops').doc(shopId).collection('reservations').where('status', whereIn: activeReservationStatuses).limit(100);
     return ListView(padding: const EdgeInsets.all(18), children: [
       _WelcomeCard(title: 'لوحة التحكم', subtitle: open ? 'المحل مفتوح ويستقبل الحجوزات' : 'المحل متوقف مؤقتاً عن استقبال الحجوزات', status: open ? 'مفتوح' : 'مغلق', isOpen: open),
       const SizedBox(height: 14),
@@ -665,7 +668,7 @@ class _QueueTab extends StatelessWidget {
         builder: (context, snapshot) {
           if (snapshot.hasError) return const _InfoCard(icon: Icons.error_outline, title: 'تعذر تحميل الطابور', body: 'تحقق من اتصال الإنترنت وصلاحيات المحل.');
           if (!snapshot.hasData) return const Padding(padding: EdgeInsets.all(25), child: Center(child: CircularProgressIndicator()));
-          final docs = snapshot.data!.docs.where((d) => !['completed', 'cancelled', 'skipped'].contains(d.data()['status'])).toList()
+          final docs = snapshot.data!.docs.toList()
             ..sort((a, b) => ((a.data()['queueNumber'] as num?) ?? 0).compareTo((b.data()['queueNumber'] as num?) ?? 0));
           if (docs.isEmpty) return const Padding(padding: EdgeInsets.only(top: 25), child: _InfoCard(icon: Icons.event_available_outlined, title: 'الطابور فارغ', body: 'ستظهر الحجوزات الجديدة هنا فور وصولها.'));
           return Column(children: docs.map((doc) {
