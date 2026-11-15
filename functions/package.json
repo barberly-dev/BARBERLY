@@ -9,13 +9,15 @@
   "scripts": {
     "build": "tsc",
     "lint": "tsc --noEmit",
-    "test": "npm run build && node --test test/*.test.cjs"
+    "test": "npm run build && node --test test/*.test.cjs test/*.test.mjs"
   },
   "dependencies": {
     "firebase-admin": "^13.6.0",
     "firebase-functions": "^6.4.0"
   },
   "devDependencies": {
-    "typescript": "^5.7.3"
+    "typescript": "^5.7.3",
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "firebase": "^13.3.0"
   }
 }
