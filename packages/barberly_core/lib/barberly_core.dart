@@ -475,6 +475,7 @@ class _CustomerDashboard extends StatelessWidget {
   Widget build(BuildContext context) => StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
     stream: FirebaseFirestore.instance.collection('profiles').doc(user.uid).snapshots(),
     builder: (context, snapshot) {
+      if (snapshot.hasError) return _InfoPage(title: 'تعذر تحميل حسابك', message: _friendlyError(snapshot.error!));
       if (!snapshot.hasData) return const _LoadingPage();
       final profile = snapshot.data!.data() ?? {};
       final shopId = profile['shopId'] as String?;
@@ -556,7 +557,10 @@ class _CustomerShopPageState extends State<_CustomerShopPage> {
       body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
         stream: shopRef.snapshots(),
         builder: (context, shopSnapshot) {
+          if (shopSnapshot.hasError) return Center(child: _InfoCard(icon: Icons.cloud_off_outlined, title: 'تعذر الاتصال بالمحل', body: _friendlyError(shopSnapshot.error!)));
+          if (!shopSnapshot.hasData) return const _LoadingPage();
           final shop = shopSnapshot.data?.data() ?? {};
+          if (shop.isEmpty) return const Center(child: _InfoCard(icon: Icons.store_outlined, title: 'المحل غير متاح', body: 'تعذر العثور على بيانات هذا المحل.'));
           final name = shop['name'] as String? ?? widget.shopName;
           final open = shop['status'] == 'open';
           return ListView(padding: const EdgeInsets.all(20), children: [
@@ -565,6 +569,8 @@ class _CustomerShopPageState extends State<_CustomerShopPage> {
             StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
               stream: activeRef.snapshots(),
               builder: (context, activeSnapshot) {
+                if (activeSnapshot.hasError) return _InfoCard(icon: Icons.cloud_off_outlined, title: 'تعذر تحميل دورك', body: _friendlyError(activeSnapshot.error!));
+                if (!activeSnapshot.hasData) return const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator()));
                 final active = activeSnapshot.data?.data();
                 if (active == null) {
                   return Card(child: Padding(
@@ -584,8 +590,10 @@ class _CustomerShopPageState extends State<_CustomerShopPage> {
                 return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
                   stream: shopRef.collection('reservations').doc(reservationId).snapshots(),
                   builder: (context, reservationSnapshot) {
+                    if (reservationSnapshot.hasError) return _InfoCard(icon: Icons.cloud_off_outlined, title: 'تعذر تحديث دورك', body: _friendlyError(reservationSnapshot.error!));
+                    if (!reservationSnapshot.hasData) return const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator()));
                     final reservation = reservationSnapshot.data?.data();
-                    if (reservation == null) return const _InfoCard(icon: Icons.hourglass_empty, title: 'جارٍ تحديث دورك', body: 'يتم جلب حالة الحجز من المحل.');
+                    if (reservation == null) return const _InfoCard(icon: Icons.hourglass_empty, title: 'الحجز غير متاح', body: 'لا يمكن العثور على تفاصيل الدور الحالي.');
                     final status = reservation['status'] as String? ?? 'waiting';
                     return Card(child: Padding(
                       padding: const EdgeInsets.all(22),
@@ -624,6 +632,7 @@ class _BarberDashboard extends StatelessWidget {
   Widget build(BuildContext context) => StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
     stream: FirebaseFirestore.instance.collection('profiles').doc(user.uid).snapshots(),
     builder: (context, snapshot) {
+      if (snapshot.hasError) return _InfoPage(title: 'تعذر تحميل حساب الحلاق', message: _friendlyError(snapshot.error!));
       if (!snapshot.hasData) return const _LoadingPage();
       final profile = snapshot.data!.data() ?? {};
       final shopId = profile['shopId'] as String?;
