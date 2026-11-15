@@ -2,6 +2,13 @@ import 'package:barberly_core/barberly_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('normalizes Algerian phone numbers to E.164', () {
+    expect(normalizeAlgerianPhone('0551 23 45 67'), '+213551234567');
+    expect(normalizeAlgerianPhone('213551234567'), '+213551234567');
+    expect(normalizeAlgerianPhone('+213 551 234 567'), '+213551234567');
+    expect(normalizeAlgerianPhone('00213-551-234-567'), '+213551234567');
+  });
+
   testWidgets('customer app shows real Firebase setup state when config is absent', (tester) async {
     await tester.pumpWidget(BarberlyCustomerApp(firebaseReady: false, scanInvitation: (_) async => null));
     expect(find.text('BARBERLY'), findsOneWidget);
