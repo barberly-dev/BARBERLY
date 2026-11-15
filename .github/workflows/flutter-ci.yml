@@ -49,6 +49,13 @@ jobs:
           flutter config --jdk-dir "$JAVA_HOME"
           flutter create --platforms=android --org com.barberly --project-name barberly_customer .
           echo "dev.steenbakker.mobile_scanner.useUnbundled=true" >> android/gradle.properties
+      - name: Configure optional stable release signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: python3 ../../.github/scripts/configure-android-signing.py
       - name: Resolve dependencies
         run: flutter pub get
       - name: Format Dart sources
@@ -94,6 +101,13 @@ jobs:
         run: |
           flutter config --jdk-dir "$JAVA_HOME"
           flutter create --platforms=android --org com.barberly --project-name barberly_barber .
+      - name: Configure optional stable release signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: python3 ../../.github/scripts/configure-android-signing.py
       - name: Resolve dependencies
         run: flutter pub get
       - name: Format Dart sources
