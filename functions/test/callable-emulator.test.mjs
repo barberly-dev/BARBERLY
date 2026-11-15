@@ -1,0 +1,246 @@
+import { strict as assert } from 'node:assert';
+import { randomBytes, createHash } from 'node:crypto';
+import { test } from 'node:test';
+import { initializeApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
+import { FieldValue, Timestamp, getFirestore } from 'firebase-admin/firestore';
+
+const projectId = 'demo-barberly-rules';
+const region = 'europe-west1';
+const authHost = process.env.FIREBASE_AUTH_EMULATOR_HOST ?? '127.0.0.1:9099';
+const firestoreHost = process.env.FIRESTORE_EMULATOR_HOST ?? '127.0.0.1:8080';
+const functionsHost = process.env.FUNCTIONS_EMULATOR_HOST ?? '127.0.0.1:5001';
+
+process.env.GCLOUD_PROJECT = projectId;
+process.env.FIREBASE_AUTH_EMULATOR_HOST = authHost;
+process.env.FIRESTORE_EMULATOR_HOST = firestoreHost;
+
+const app = initializeApp({ projectId }, 'barberly-callable-emulator-tests');
+const auth = getAuth(app);
+const db = getFirestore(app);
+const createdUsers = [];
+
+async function createIdentity(label) {
+  const uid = `${label}-${randomBytes(6).toString('hex')}`;
+  await auth.createUser({ uid });
+  createdUsers.push(uid);
+  const customToken = await auth.createCustomToken(uid);
+  const signInResponse = await fetch(
+    `http://${authHost}/identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=emulator-api-key`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: customToken, returnSecureToken: true }),
+    },
+  );
+  const signInBody = await signInResponse.json();
+  assert.equal(signInResponse.ok, true, JSON.stringify(signInBody));
+  assert.equal(typeof signInBody.idToken, 'string');
+  return { uid, idToken: signInBody.idToken };
+}
+
+async function createProfile(uid, role, displayName) {
+  await db.doc(`profiles/${uid}`).set({
+    uid,
+    role,
+    displayName,
+    phoneNumber: '+213551234567',
+    createdAt: FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp(),
+  });
+}
+
+async function callFunction(name, data, idToken) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (idToken) headers.Authorization = `Bearer ${idToken}`;
+  const response = await fetch(
+    `http://${functionsHost}/${projectId}/${region}/${name}`,
+    {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ data }),
+    },
+  );
+  const body = await response.json();
+  if (body.error) {
+    const error = new Error(body.error.message ?? `${name} failed`);
+    error.status = body.error.status ?? body.error.code;
+    throw error;
+  }
+  assert.equal(response.status, 200, JSON.stringify(body));
+  return body.result ?? body.data;
+}
+
+async function expectFunctionError(name, data, idToken, expectedStatus) {
+  await assert.rejects(
+    callFunction(name, data, idToken),
+    (error) => {
+      assert.equal(error.status, expectedStatus);
+      return true;
+    },
+  );
+}
+
+test('callable backend supports the complete private-invitation and queue lifecycle', async () => {
+  try {
+    const barber = await createIdentity('barber');
+    const customer = await createIdentity('customer');
+    const secondCustomer = await createIdentity('second-customer');
+    const expiredCustomer = await createIdentity('expired-customer');
+
+    await createProfile(barber.uid, 'barber', 'BARBERLY Owner');
+    await createProfile(customer.uid, 'customer', 'BARBERLY Customer');
+    await createProfile(secondCustomer.uid, 'customer', 'Second Customer');
+    await createProfile(expiredCustomer.uid, 'customer', 'Expired Customer');
+
+    await expectFunctionError(
+      'createShop',
+      { name: 'Not Allowed', city: 'Oran' },
+      customer.idToken,
+      'PERMISSION_DENIED',
+    );
+    await expectFunctionError('createShop', { name: 'No Auth', city: 'Oran' }, undefined, 'UNAUTHENTICATED');
+
+    const shop = await callFunction(
+      'createShop',
+      { name: 'BARBERLY Emulator Shop', city: 'Oran', phone: '+213551234567' },
+      barber.idToken,
+    );
+    assert.equal(typeof shop.shopId, 'string');
+    assert.ok(shop.shopId.length > 0);
+    assert.equal(shop.shopName, 'BARBERLY Emulator Shop');
+
+    const invitation = await callFunction(
+      'createInvitation',
+      { shopId: shop.shopId },
+      barber.idToken,
+    );
+    assert.equal(typeof invitation.token, 'string');
+    assert.ok(invitation.expiresAtMillis > Date.now());
+
+    await expectFunctionError(
+      'createInvitation',
+      { shopId: shop.shopId },
+      customer.idToken,
+      'PERMISSION_DENIED',
+    );
+
+    const joined = await callFunction('joinShop', { token: invitation.token }, customer.idToken);
+    assert.equal(joined.shopId, shop.shopId);
+    assert.equal(joined.shopName, 'BARBERLY Emulator Shop');
+    const joinedProfile = await db.doc(`profiles/${customer.uid}`).get();
+    assert.equal(joinedProfile.data()?.shopId, shop.shopId);
+    const membership = await db.doc(`shops/${shop.shopId}/members/${customer.uid}`).get();
+    assert.equal(membership.data()?.role, 'customer');
+
+    await expectFunctionError(
+      'joinShop',
+      { token: invitation.token },
+      secondCustomer.idToken,
+      'ALREADY_EXISTS',
+    );
+
+    const concurrentBookings = await Promise.allSettled([
+      callFunction('createReservation', { shopId: shop.shopId }, customer.idToken),
+      callFunction('createReservation', { shopId: shop.shopId }, customer.idToken),
+    ]);
+    const successfulBookings = concurrentBookings.filter((item) => item.status === 'fulfilled');
+    const rejectedBookings = concurrentBookings.filter((item) => item.status === 'rejected');
+    assert.equal(successfulBookings.length, 1, JSON.stringify(concurrentBookings));
+    assert.equal(rejectedBookings.length, 1, JSON.stringify(concurrentBookings));
+    assert.equal(rejectedBookings[0].reason.status, 'ALREADY_EXISTS');
+
+    const reservation = successfulBookings[0].value;
+    assert.equal(reservation.queueNumber, 1);
+    assert.equal(reservation.estimatedWaitMinutes, 0);
+    const reservationRef = db.doc(`shops/${shop.shopId}/reservations/${reservation.reservationId}`);
+    const activeRef = db.doc(`activeReservations/${customer.uid}`);
+    const queueMetaRef = db.doc(`shops/${shop.shopId}/meta/queue`);
+    assert.equal((await queueMetaRef.get()).data()?.activeCount, 1);
+    assert.equal((await activeRef.get()).data()?.reservationId, reservation.reservationId);
+
+    await callFunction(
+      'transitionReservation',
+      { shopId: shop.shopId, reservationId: reservation.reservationId, status: 'called' },
+      barber.idToken,
+    );
+    await callFunction(
+      'transitionReservation',
+      { shopId: shop.shopId, reservationId: reservation.reservationId, status: 'serving' },
+      barber.idToken,
+    );
+    await callFunction(
+      'transitionReservation',
+      { shopId: shop.shopId, reservationId: reservation.reservationId, status: 'completed' },
+      barber.idToken,
+    );
+    assert.equal((await reservationRef.get()).data()?.status, 'completed');
+    assert.equal((await activeRef.get()).exists, false);
+    assert.equal((await queueMetaRef.get()).data()?.activeCount, 0);
+
+    const walkIn = await callFunction(
+      'createWalkInReservation',
+      { shopId: shop.shopId, customerName: 'Walk-in Guest', customerPhone: '' },
+      barber.idToken,
+    );
+    await callFunction(
+      'transitionReservation',
+      { shopId: shop.shopId, reservationId: walkIn.reservationId, status: 'called' },
+      barber.idToken,
+    );
+    await callFunction(
+      'transitionReservation',
+      { shopId: shop.shopId, reservationId: walkIn.reservationId, status: 'skipped' },
+      barber.idToken,
+    );
+    assert.equal((await queueMetaRef.get()).data()?.activeCount, 0);
+
+    await expectFunctionError(
+      'createWalkInReservation',
+      { shopId: shop.shopId, customerName: 'Unauthorized Guest' },
+      customer.idToken,
+      'PERMISSION_DENIED',
+    );
+    await expectFunctionError(
+      'setShopStatus',
+      { shopId: shop.shopId, status: 'closed' },
+      customer.idToken,
+      'PERMISSION_DENIED',
+    );
+
+    await callFunction('setShopStatus', { shopId: shop.shopId, status: 'closed' }, barber.idToken);
+    await expectFunctionError(
+      'createReservation',
+      { shopId: shop.shopId },
+      customer.idToken,
+      'FAILED_PRECONDITION',
+    );
+    await callFunction('setShopStatus', { shopId: shop.shopId, status: 'open' }, barber.idToken);
+
+    const expiredToken = `expired-${randomBytes(12).toString('hex')}`;
+    const expiredHash = createHash('sha256').update(expiredToken).digest('hex');
+    await db.doc(`invitations/${expiredHash}`).set({
+      shopId: shop.shopId,
+      createdBy: barber.uid,
+      createdAt: Timestamp.now(),
+      expiresAt: Timestamp.fromMillis(Date.now() - 1000),
+      used: false,
+    });
+    await expectFunctionError(
+      'joinShop',
+      { token: expiredToken },
+      expiredCustomer.idToken,
+      'DEADLINE_EXCEEDED',
+    );
+
+    await expectFunctionError(
+      'joinShop',
+      { token: 'nonexistent-invitation-token' },
+      expiredCustomer.idToken,
+      'NOT_FOUND',
+    );
+  } finally {
+    await Promise.all(createdUsers.map((uid) => auth.deleteUser(uid).catch(() => undefined)));
+    await app.delete();
+  }
+});

@@ -151,5 +151,6 @@ jobs:
           distribution: temurin
           java-version: '21'
       - run: npm install
+      - run: npm run build
       - run: npm install --global firebase-tools@15.36.0
-      - run: firebase --config ../firebase.json emulators:exec --only firestore --project demo-barberly-rules "npm test"
+      - run: firebase --config ../firebase.json emulators:exec --only auth,firestore,functions --project demo-barberly-rules "npm test"
