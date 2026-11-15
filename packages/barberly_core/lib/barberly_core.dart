@@ -15,7 +15,7 @@ const _line = Color(0xFFE8E3D9);
 
 /// Normalizes Algerian local and international phone number input to E.164.
 String normalizeAlgerianPhone(String input) {
-  var value = input.trim().replaceAll(RegExp(r'[\\s().-]'), '');
+  var value = input.trim().replaceAll(RegExp(r'[\s().-]'), '');
   if (value.startsWith('00')) value = '+${value.substring(2)}';
   if (value.startsWith('+')) return value;
   if (value.startsWith('213')) return '+$value';
