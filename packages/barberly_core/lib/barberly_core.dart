@@ -110,7 +110,13 @@ class BarberlyBarberApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'BARBERLY للحلاق', debugShowCheckedModeBanner: false, theme: _theme(),
-    locale: const Locale('ar'), supportedLocales: const [Locale('ar')],
+    locale: const Locale('ar'),
+    supportedLocales: const [Locale('ar')],
+    localizationsDelegates: const [
+      GlobalMaterialLocalizations.delegate,
+      GlobalWidgetsLocalizations.delegate,
+      GlobalCupertinoLocalizations.delegate,
+    ],
     home: Directionality(
       textDirection: TextDirection.rtl,
       child: firebaseReady
