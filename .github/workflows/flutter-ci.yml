@@ -10,6 +10,7 @@ on:
       - 'firebase/**'
       - 'firebase.json'
       - '.github/workflows/flutter-ci.yml'
+      - '.github/scripts/**'
   pull_request:
     paths:
       - 'apps/**'
@@ -35,12 +36,12 @@ jobs:
       run:
         working-directory: apps/customer
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.38.5'
           cache: true
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -88,12 +89,12 @@ jobs:
       run:
         working-directory: apps/barber
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.38.5'
           cache: true
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -140,14 +141,14 @@ jobs:
       run:
         working-directory: functions
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
-          node-version: '22'
-      - uses: actions/setup-java@v4
+          node-version: '24'
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
       - run: npm install
       - run: npm install --global firebase-tools@15.36.0
       - run: firebase --config ../firebase.json emulators:exec --only firestore --project demo-barberly-rules "npm test"
