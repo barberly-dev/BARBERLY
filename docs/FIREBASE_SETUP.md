@@ -37,6 +37,42 @@ Run these commands from a trusted machine with Firebase CLI access:
 
 Cloud Functions deployment may require the Firebase project to be on the Blaze billing plan. Review the current pricing and set budget alerts before enabling billing. No service deployment or billing-plan change is performed by this repository commit.
 
-## 4. APK size and signing
+## 4. Stable Android release signing
 
-The workflow builds optimized ABI-split Release APKs instead of universal Debug APKs. Install only the APK matching the phone CPU; most modern Android phones use arm64-v8a. The CI signing key is for testing only. Production distribution requires a stable release keystore stored as protected GitHub Actions secrets.
+The workflow supports one stable signing key shared by both Android apps. Create and keep this key yourself on a trusted computer. Do not commit it, upload it to this repository, or send the keystore/password to anyone.
+
+Create the keystore (choose a strong password and keep a secure offline backup):
+
+    keytool -genkeypair -v -keystore barberly-upload-key.jks -keyalg RSA -keysize 2048 -validity 10000 -alias barberly
+
+Read its certificate fingerprints:
+
+    keytool -list -v -keystore barberly-upload-key.jks -alias barberly
+
+Add the displayed **SHA-1** and **SHA-256** fingerprints to BOTH Firebase Android app registrations:
+
+- Customer: `com.barberly.barberly_customer`
+- Barber: `com.barberly.barberly_barber`
+
+Then encode the keystore as one base64 line. On Windows PowerShell:
+
+    [Convert]::ToBase64String([IO.File]::ReadAllBytes("barberly-upload-key.jks"))
+
+On Linux:
+
+    base64 -w 0 barberly-upload-key.jks
+
+Open BARBERLY > Settings > Secrets and variables > Actions > Secrets and create these four repository secrets:
+
+- `ANDROID_KEYSTORE_BASE64` — the one-line base64 output.
+- `ANDROID_KEYSTORE_PASSWORD` — the keystore password.
+- `ANDROID_KEY_ALIAS` — `barberly` (or the alias you selected).
+- `ANDROID_KEY_PASSWORD` — the key password.
+
+The workflow configures this key for both apps when all four secrets are present. It fails closed if only some signing secrets are configured. When none are configured, CI still builds test APKs using Flutter's default debug signing and displays a warning; those APKs are not suitable for production updates. Never put passwords in repository variables or source files.
+
+The signing key is separate from Firebase credentials. Do not enable billing or deploy Firebase services as part of this signing setup.
+
+## 5. APK size and deployment boundaries
+
+The workflow builds optimized ABI-split Release APKs. Install only the APK matching the phone CPU; most modern Android phones use arm64-v8a. The workflow does not publish a GitHub Release or deploy Firestore Rules / Cloud Functions. Firebase deployment remains a separately approved step and may require the Blaze billing plan.
