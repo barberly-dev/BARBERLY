@@ -19,6 +19,7 @@ on:
       - 'firebase/**'
       - 'firebase.json'
       - '.github/workflows/flutter-ci.yml'
+      - '.github/scripts/**'
   workflow_dispatch:
 
 permissions:
