@@ -1,120 +1,59 @@
+import 'package:barberly_core/barberly_core.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const BarberlyCustomerApp());
+  const appId = String.fromEnvironment('FIREBASE_CUSTOMER_APP_ID');
+  final firebaseReady = await BarberlyFirebase.initialize(appId: appId);
+  runApp(BarberlyCustomerApp(
+    firebaseReady: firebaseReady,
+    scanInvitation: (context) => Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const CustomerScannerPage()),
+    ),
+  ));
 }
 
-class BarberlyCustomerApp extends StatelessWidget {
-  const BarberlyCustomerApp({super.key});
-
+class CustomerScannerPage extends StatefulWidget {
+  const CustomerScannerPage({super.key});
   @override
-  Widget build(BuildContext context) {
-    const brandBlack = Color(0xFF111111);
-    const brandGold = Color(0xFFD6AE52);
-
-    return MaterialApp(
-      title: 'BARBERLY',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: brandGold,
-          brightness: Brightness.light,
-          surface: const Color(0xFFFAF9F6),
-        ),
-        scaffoldBackgroundColor: const Color(0xFFFAF9F6),
-        appBarTheme: const AppBarTheme(
-          backgroundColor: brandBlack,
-          foregroundColor: Colors.white,
-          centerTitle: true,
-        ),
-        elevatedButtonTheme: ElevatedButtonThemeData(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: brandBlack,
-            foregroundColor: brandGold,
-            minimumSize: const Size.fromHeight(52),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
-          ),
-        ),
-      ),
-      locale: const Locale('ar'),
-      supportedLocales: const [Locale('ar')],
-      localizationsDelegates: const [
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
-      home: const Directionality(
-        textDirection: TextDirection.rtl,
-        child: CustomerHomePage(),
-      ),
-    );
-  }
+  State<CustomerScannerPage> createState() => _CustomerScannerPageState();
 }
 
-class CustomerHomePage extends StatelessWidget {
-  const CustomerHomePage({super.key});
+class _CustomerScannerPageState extends State<CustomerScannerPage> {
+  bool _handled = false;
+
+  void _onDetect(BarcodeCapture capture) {
+    if (_handled) return;
+    for (final barcode in capture.barcodes) {
+      final raw = barcode.rawValue;
+      if (raw == null || raw.isEmpty) continue;
+      final uri = Uri.tryParse(raw);
+      final token = uri?.queryParameters['token'] ?? raw;
+      if (token.isEmpty || token.length < 20) continue;
+      _handled = true;
+      Navigator.of(context).pop(token);
+      return;
+    }
+  }
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          'BARBERLY',
-          style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 2),
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('مسح رمز دعوة المحل')),
+    body: Stack(children: [
+      MobileScanner(onDetect: _onDetect),
+      Align(
+        alignment: Alignment.center,
+        child: Container(
+          width: 260, height: 260,
+          decoration: BoxDecoration(border: Border.all(color: const Color(0xFFD7B36A), width: 3), borderRadius: BorderRadius.circular(24)),
         ),
       ),
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Icon(Icons.content_cut, size: 64, color: Color(0xFFD6AE52)),
-                  const SizedBox(height: 20),
-                  Text(
-                    'دورك القادم… دون انتظار طويل',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                          fontWeight: FontWeight.bold,
-                          color: const Color(0xFF111111),
-                        ),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    'تابع دورك لدى محل الحلاقة الذي دعاك، واعرف عدد الأشخاص قبلك والوقت التقريبي لانتظارك.',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                          height: 1.7,
-                          color: Colors.black54,
-                        ),
-                  ),
-                  const SizedBox(height: 28),
-                  ElevatedButton.icon(
-                    onPressed: null,
-                    icon: const Icon(Icons.qr_code_scanner),
-                    label: const Text('مسح رمز دعوة المحل'),
-                  ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'نسخة تأسيسية — سيتم تفعيل التسجيل والدعوات والطابور بعد إعداد خدمات الخادم.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 12, color: Colors.black45, height: 1.6),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
+      const Positioned(
+        left: 24, right: 24, bottom: 35,
+        child: Text('وجّه الكاميرا نحو رمز الدعوة الذي يعرضه الحلاق.', textAlign: TextAlign.center,
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, shadows: [Shadow(color: Colors.black87, blurRadius: 8)])),
       ),
-    );
-  }
+    ]),
+  );
 }

@@ -1,8 +1,75 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Secure by default. Replace these rules only alongside tested,
-    // tenant-scoped authorization rules and emulator security tests.
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function self(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function isMember(shopId) {
+      return signedIn() &&
+        exists(/databases/$(database)/documents/shops/$(shopId)/members/$(request.auth.uid));
+    }
+
+    function isStaff(shopId) {
+      return isMember(shopId) &&
+        get(/databases/$(database)/documents/shops/$(shopId)/members/$(request.auth.uid)).data.role in ['owner', 'staff'];
+    }
+
+    match /profiles/{uid} {
+      allow get: if self(uid);
+      allow list: if false;
+      allow create: if self(uid)
+        && request.resource.data.uid == uid
+        && request.resource.data.role in ['customer', 'barber']
+        && request.resource.data.phoneNumber == request.auth.token.phone_number
+        && request.resource.data.keys().hasOnly(['uid', 'displayName', 'phoneNumber', 'role', 'createdAt', 'updatedAt']);
+      allow update: if self(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /shops/{shopId} {
+      allow get: if isMember(shopId);
+      allow list: if false;
+      allow create, update, delete: if false;
+
+      match /members/{memberId} {
+        allow get: if self(memberId) || isStaff(shopId);
+        allow list: if isStaff(shopId);
+        allow create, update, delete: if false;
+      }
+
+      match /invitations/{invitationId} {
+        allow read, write: if false;
+      }
+
+      match /meta/{metaId} {
+        allow get: if isMember(shopId);
+        allow list, write: if false;
+      }
+
+      match /reservations/{reservationId} {
+        allow get: if isStaff(shopId) ||
+          (signedIn() && resource.data.customerId == request.auth.uid);
+        allow list: if isStaff(shopId);
+        allow create, update, delete: if false;
+      }
+    }
+
+    match /activeReservations/{uid} {
+      allow get: if self(uid) ||
+        (signedIn() && resource.data.shopId is string && isStaff(resource.data.shopId));
+      allow list, create, update, delete: if false;
+    }
+
+    match /invitations/{invitationId} {
+      allow read, write: if false;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

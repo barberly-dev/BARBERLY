@@ -1,67 +1,28 @@
 # BARBERLY
 
-**SMART QUEUE. PERFECT CUT.**
-
-BARBERLY is a queue and appointment management platform for barbershops. It consists of two Android applications and a private web control center.
-
-## Product principles
-
-- Private invitation-based customer access. There is no public shop directory, map, or shop discovery.
-- Separate customer and barber Android applications.
-- Arabic-first interface with complete right-to-left (RTL) support.
-- Secure multi-tenant data isolation: each shop's customers, queue, staff, and reports are scoped to that shop.
-- Real-time queue updates and push notifications.
-- Subscription-based commercial model with a 14-day trial activated when a shop is first activated.
-- No destructive data deletion when a subscription expires.
+Arabic-first queue and appointment management for barbershops.
 
 ## Applications
 
-### Customer app
-- Register with name and phone number.
-- Join a shop only through a valid invitation QR code issued by that shop.
-- View the active queue position, number of customers ahead, and estimated waiting time.
-- Receive notifications when two customers remain ahead and when their turn is called.
-- Cancel an active reservation according to the shop's policy.
-- At most one active reservation per customer per shop.
+- Customer Android app: phone verification, private QR invitation, reservation creation, live reservation status and cancellation.
+- Barber Android app: shop creation, live queue management, walk-in entry, one-time customer invitation QR, and shop open/closed control.
+- Trusted backend: Firebase Authentication, Cloud Firestore, and callable Cloud Functions.
 
-### Barber app
-- Create and manage a shop.
-- Configure staff members and their availability.
-- Issue individual or batch, unique, time-limited, single-use customer invitations.
-- Manage remote and walk-in reservations in one queue.
-- Call, start, complete, skip, or cancel a turn.
-- Configure opening status, breaks, estimated service duration, and queue capacity.
-- View customer history, staff statistics, and reports.
+There is no public shop directory or map. A customer can join only with a time-limited, single-use invitation issued by the barber.
 
-### Platform control center
-- Manage shops, accounts, subscriptions, plans, and platform statistics.
-- Activate, suspend, or extend subscriptions.
-- Support a 14-day trial beginning at shop activation.
-- Prepare for local payment integration in a later phase.
+## Repository
 
-## Initial technical direction
+- apps/customer — customer Flutter app.
+- apps/barber — barber Flutter app.
+- packages/barberly_core — shared UI and Firebase client integration.
+- functions — trusted queue and invitation operations.
+- firebase — Firestore security rules.
+- docs — architecture and setup notes.
 
-- Flutter for both Android apps.
-- Firebase Authentication, Cloud Firestore, Cloud Functions, Firebase Cloud Messaging, and Firestore Security Rules.
-- GitHub Actions for repeatable Android APK builds.
-- Server-side validation for invitations, queue transitions, subscription status, and concurrency-sensitive operations.
+## Configure Firebase
 
-Firebase billing requirements and service quotas must be reviewed before production deployment. No claim of unlimited free hosting is made.
+Follow docs/FIREBASE_SETUP.md. The Android APK workflow requires repository variables for the two Firebase Android app IDs, API key, sender ID and project ID. It deliberately shows a setup notice if these values are absent.
 
-## Security and queue invariants
+## Build
 
-1. A customer cannot discover or join a shop without a valid invitation.
-2. Invitation tokens are validated on the server, expire, and are single-use.
-3. Customers can read only their own profile and reservations; shop staff can access only data for their authorized shop.
-4. A customer may have no more than one active reservation per shop.
-5. Queue transitions are performed atomically on the server to prevent two staff members from starting the same turn.
-6. Push notifications contain only the minimum information needed.
-7. Subscription expiry changes access to paid features according to policy; it does not delete shop data.
-
-## Repository status
-
-This repository is the BARBERLY project workspace. Implementation should proceed in small, reviewable steps, beginning with the product specification, architecture, security model, and application scaffolding. Do not modify the separate SchoolPass repository as part of BARBERLY work.
-
-## Project language
-
-The user-facing product is Arabic-first. Technical documentation and source identifiers may use English. All customer-facing screens must support RTL correctly.
+GitHub Actions runs Dart formatting, Flutter analysis and tests, Cloud Functions TypeScript checks, then creates ABI-split optimized Release APKs for both applications. Each APK artifact contains arm64-v8a, armeabi-v7a and x86_64 variants.

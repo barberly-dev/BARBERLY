@@ -5,10 +5,18 @@ on:
     branches: [main]
     paths:
       - 'apps/**'
+      - 'packages/**'
+      - 'functions/**'
+      - 'firebase/**'
+      - 'firebase.json'
       - '.github/workflows/flutter-ci.yml'
   pull_request:
     paths:
       - 'apps/**'
+      - 'packages/**'
+      - 'functions/**'
+      - 'firebase/**'
+      - 'firebase.json'
       - '.github/workflows/flutter-ci.yml'
   workflow_dispatch:
 
@@ -17,85 +25,106 @@ permissions:
 
 jobs:
   customer:
-    name: Customer app checks and Android debug APK
+    name: Customer release checks and split APKs
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: apps/customer
     steps:
       - uses: actions/checkout@v4
-      - name: Set up supported Flutter SDK
-        uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.38.5'
           cache: true
-      - name: Set up Java 17 for Android builds
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - name: Configure Flutter to use Java 17
-        run: flutter config --jdk-dir "$JAVA_HOME"
-      - name: Generate Android platform files
-        run: flutter create --platforms=android --org com.barberly --project-name barberly_customer .
+      - name: Configure Java and Android scanner size
+        run: |
+          flutter config --jdk-dir "$JAVA_HOME"
+          flutter create --platforms=android --org com.barberly --project-name barberly_customer .
+          echo "dev.steenbakker.mobile_scanner.useUnbundled=true" >> android/gradle.properties
       - name: Resolve dependencies
         run: flutter pub get
       - name: Format Dart sources
-        run: dart format lib test
+        run: dart format lib test ../../packages/barberly_core/lib
       - name: Verify Dart formatting
-        run: dart format --output=none --set-exit-if-changed lib test
+        run: dart format --output=none --set-exit-if-changed lib test ../../packages/barberly_core/lib
       - name: Analyze customer app
         run: flutter analyze
       - name: Run customer tests
         run: flutter test --reporter expanded
-      - name: Build customer debug APK
-        run: flutter build apk --debug
-      - name: Upload customer debug APK
-        uses: actions/upload-artifact@v4
+      - name: Build optimized release APKs
+        env:
+          FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
+          FIREBASE_MESSAGING_SENDER_ID: ${{ vars.FIREBASE_MESSAGING_SENDER_ID }}
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+          FIREBASE_CUSTOMER_APP_ID: ${{ vars.FIREBASE_CUSTOMER_APP_ID }}
+        run: |
+          flutter build apk --release --split-per-abi --tree-shake-icons             --dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY"             --dart-define=FIREBASE_MESSAGING_SENDER_ID="$FIREBASE_MESSAGING_SENDER_ID"             --dart-define=FIREBASE_PROJECT_ID="${FIREBASE_PROJECT_ID:-barberly-1f089}"             --dart-define=FIREBASE_CUSTOMER_APP_ID="$FIREBASE_CUSTOMER_APP_ID"
+      - uses: actions/upload-artifact@v4
         with:
-          name: barberly-customer-debug-apk
-          path: apps/customer/build/app/outputs/flutter-apk/app-debug.apk
+          name: barberly-customer-release-apks
+          path: apps/customer/build/app/outputs/flutter-apk/app-*-release.apk
           if-no-files-found: error
           retention-days: 14
 
   barber:
-    name: Barber app checks and Android debug APK
+    name: Barber release checks and split APKs
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: apps/barber
     steps:
       - uses: actions/checkout@v4
-      - name: Set up supported Flutter SDK
-        uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.38.5'
           cache: true
-      - name: Set up Java 17 for Android builds
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - name: Configure Flutter to use Java 17
-        run: flutter config --jdk-dir "$JAVA_HOME"
-      - name: Generate Android platform files
-        run: flutter create --platforms=android --org com.barberly --project-name barberly_barber .
+      - name: Configure Java
+        run: |
+          flutter config --jdk-dir "$JAVA_HOME"
+          flutter create --platforms=android --org com.barberly --project-name barberly_barber .
       - name: Resolve dependencies
         run: flutter pub get
       - name: Format Dart sources
-        run: dart format lib test
+        run: dart format lib test ../../packages/barberly_core/lib
       - name: Verify Dart formatting
-        run: dart format --output=none --set-exit-if-changed lib test
+        run: dart format --output=none --set-exit-if-changed lib test ../../packages/barberly_core/lib
       - name: Analyze barber app
         run: flutter analyze
       - name: Run barber tests
         run: flutter test --reporter expanded
-      - name: Build barber debug APK
-        run: flutter build apk --debug
-      - name: Upload barber debug APK
-        uses: actions/upload-artifact@v4
+      - name: Build optimized release APKs
+        env:
+          FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
+          FIREBASE_MESSAGING_SENDER_ID: ${{ vars.FIREBASE_MESSAGING_SENDER_ID }}
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+          FIREBASE_BARBER_APP_ID: ${{ vars.FIREBASE_BARBER_APP_ID }}
+        run: |
+          flutter build apk --release --split-per-abi --tree-shake-icons             --dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY"             --dart-define=FIREBASE_MESSAGING_SENDER_ID="$FIREBASE_MESSAGING_SENDER_ID"             --dart-define=FIREBASE_PROJECT_ID="${FIREBASE_PROJECT_ID:-barberly-1f089}"             --dart-define=FIREBASE_BARBER_APP_ID="$FIREBASE_BARBER_APP_ID"
+      - uses: actions/upload-artifact@v4
         with:
-          name: barberly-barber-debug-apk
-          path: apps/barber/build/app/outputs/flutter-apk/app-debug.apk
+          name: barberly-barber-release-apks
+          path: apps/barber/build/app/outputs/flutter-apk/app-*-release.apk
           if-no-files-found: error
           retention-days: 14
+
+  functions:
+    name: Cloud Functions type checks
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: functions
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install
+      - run: npm run build

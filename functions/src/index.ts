@@ -1,0 +1,308 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { initializeApp } from 'firebase-admin/app';
+import { FieldValue, Timestamp, getFirestore } from 'firebase-admin/firestore';
+import { HttpsError, onCall } from 'firebase-functions/v2/https';
+
+initializeApp();
+const db = getFirestore();
+const REGION = 'europe-west1';
+
+function uidOf(request: { auth?: { uid: string } | null }): string {
+  if (!request.auth?.uid) throw new HttpsError('unauthenticated', 'يجب تسجيل الدخول أولاً.');
+  return request.auth.uid;
+}
+
+function requiredText(value: unknown, label: string, max = 120): string {
+  if (typeof value !== 'string' || value.trim().length === 0 || value.trim().length > max) {
+    throw new HttpsError('invalid-argument', 'قيمة غير صالحة: ' + label);
+  }
+  return value.trim();
+}
+
+async function assertStaff(shopId: string, uid: string): Promise<void> {
+  const member = await db.doc('shops/' + shopId + '/members/' + uid).get();
+  if (!member.exists || !['owner', 'staff'].includes(String(member.data()?.role))) {
+    throw new HttpsError('permission-denied', 'هذه العملية متاحة لطاقم المحل فقط.');
+  }
+}
+
+export const createShop = onCall({ region: REGION }, async (request) => {
+  const uid = uidOf(request);
+  const name = requiredText(request.data?.name, 'اسم المحل', 80);
+  const city = requiredText(request.data?.city, 'المدينة', 80);
+  const phone = typeof request.data?.phone === 'string' ? request.data.phone.trim().slice(0, 24) : '';
+  const profileRef = db.doc('profiles/' + uid);
+  const profile = await profileRef.get();
+  if (!profile.exists || profile.data()?.role !== 'barber') {
+    throw new HttpsError('permission-denied', 'أنشئ حساب الحلاق أولاً.');
+  }
+  if (profile.data()?.shopId) throw new HttpsError('already-exists', 'هذا الحساب مرتبط بمحل بالفعل.');
+
+  const shopRef = db.collection('shops').doc();
+  const memberRef = shopRef.collection('members').doc(uid);
+  await db.runTransaction(async (transaction) => {
+    const freshProfile = await transaction.get(profileRef);
+    if (freshProfile.data()?.shopId) throw new HttpsError('already-exists', 'هذا الحساب مرتبط بمحل بالفعل.');
+    transaction.set(shopRef, {
+      ownerId: uid,
+      name,
+      city,
+      phone,
+      status: 'open',
+      queueCapacity: 25,
+      averageServiceMinutes: 20,
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    transaction.set(memberRef, {
+      uid,
+      role: 'owner',
+      displayName: freshProfile.data()?.displayName ?? '',
+      joinedAt: FieldValue.serverTimestamp(),
+    });
+    transaction.set(profileRef, {
+      shopId: shopRef.id,
+      shopName: name,
+      updatedAt: FieldValue.serverTimestamp(),
+    }, { merge: true });
+    transaction.set(shopRef.collection('meta').doc('queue'), {
+      sequence: 0,
+      activeCount: 0,
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+  });
+  return { shopId: shopRef.id, shopName: name };
+});
+
+export const createInvitation = onCall({ region: REGION }, async (request) => {
+  const uid = uidOf(request);
+  const shopId = requiredText(request.data?.shopId, 'shopId', 100);
+  await assertStaff(shopId, uid);
+  const shop = await db.doc('shops/' + shopId).get();
+  if (!shop.exists) throw new HttpsError('not-found', 'المحل غير موجود.');
+
+  const token = randomBytes(24).toString('hex');
+  const tokenHash = createHash('sha256').update(token).digest('hex');
+  const expiresAt = Timestamp.fromMillis(Date.now() + 15 * 60 * 1000);
+  await db.doc('invitations/' + tokenHash).set({
+    shopId,
+    createdBy: uid,
+    createdAt: FieldValue.serverTimestamp(),
+    expiresAt,
+    used: false,
+  });
+  return { token, expiresAtMillis: expiresAt.toMillis(), shopName: shop.data()?.name ?? '' };
+});
+
+export const joinShop = onCall({ region: REGION }, async (request) => {
+  const uid = uidOf(request);
+  const token = requiredText(request.data?.token, 'رمز الدعوة', 128);
+  const profileRef = db.doc('profiles/' + uid);
+  const tokenHash = createHash('sha256').update(token).digest('hex');
+  const invitationRef = db.doc('invitations/' + tokenHash);
+  let result: { shopId: string; shopName: string } | undefined;
+
+  await db.runTransaction(async (transaction) => {
+    const profile = await transaction.get(profileRef);
+    if (!profile.exists || profile.data()?.role !== 'customer') {
+      throw new HttpsError('permission-denied', 'يجب استخدام حساب زبون للانضمام.');
+    }
+    if (profile.data()?.shopId) throw new HttpsError('already-exists', 'حسابك مرتبط بمحل بالفعل.');
+    const invitation = await transaction.get(invitationRef);
+    if (!invitation.exists) throw new HttpsError('not-found', 'رمز الدعوة غير صالح.');
+    const invite = invitation.data()!;
+    if (invite.used === true) throw new HttpsError('already-exists', 'تم استخدام رمز الدعوة من قبل.');
+    if (!(invite.expiresAt instanceof Timestamp) || invite.expiresAt.toMillis() < Date.now()) {
+      throw new HttpsError('deadline-exceeded', 'انتهت صلاحية رمز الدعوة. اطلب رمزاً جديداً من الحلاق.');
+    }
+    const shopId = String(invite.shopId);
+    const shopRef = db.doc('shops/' + shopId);
+    const shop = await transaction.get(shopRef);
+    if (!shop.exists) throw new HttpsError('not-found', 'المحل المرتبط بالدعوة غير موجود.');
+    const memberRef = shopRef.collection('members').doc(uid);
+    transaction.set(memberRef, {
+      uid,
+      role: 'customer',
+      displayName: profile.data()?.displayName ?? '',
+      joinedAt: FieldValue.serverTimestamp(),
+    });
+    transaction.update(invitationRef, { used: true, usedBy: uid, usedAt: FieldValue.serverTimestamp() });
+    transaction.set(profileRef, {
+      shopId,
+      shopName: shop.data()?.name ?? '',
+      updatedAt: FieldValue.serverTimestamp(),
+    }, { merge: true });
+    result = { shopId, shopName: String(shop.data()?.name ?? '') };
+  });
+  return result!;
+});
+
+export const createReservation = onCall({ region: REGION }, async (request) => {
+  const uid = uidOf(request);
+  const shopId = requiredText(request.data?.shopId, 'shopId', 100);
+  const profileRef = db.doc('profiles/' + uid);
+  const shopRef = db.doc('shops/' + shopId);
+  const memberRef = shopRef.collection('members').doc(uid);
+  const activeRef = db.doc('activeReservations/' + uid);
+  const metaRef = shopRef.collection('meta').doc('queue');
+  const reservationRef = shopRef.collection('reservations').doc();
+  let response: { reservationId: string; queueNumber: number; estimatedWaitMinutes: number } | undefined;
+
+  await db.runTransaction(async (transaction) => {
+    const profile = await transaction.get(profileRef);
+    const member = await transaction.get(memberRef);
+    const shop = await transaction.get(shopRef);
+    const active = await transaction.get(activeRef);
+    const meta = await transaction.get(metaRef);
+
+    if (!profile.exists || profile.data()?.role !== 'customer' || !member.exists || member.data()?.role !== 'customer') {
+      throw new HttpsError('permission-denied', 'يجب الانضمام إلى المحل بدعوة صالحة أولاً.');
+    }
+    if (!shop.exists || shop.data()?.status !== 'open') {
+      throw new HttpsError('failed-precondition', 'المحل مغلق ولا يستقبل الحجوزات حالياً.');
+    }
+    if (active.exists) throw new HttpsError('already-exists', 'لديك حجز نشط بالفعل في هذا المحل.');
+    const state = meta.data() ?? {};
+    const activeCount = Number(state.activeCount ?? 0);
+    if (activeCount >= Number(shop.data()?.queueCapacity ?? 25)) {
+      throw new HttpsError('resource-exhausted', 'اكتملت سعة الطابور حالياً.');
+    }
+    const queueNumber = Number(state.sequence ?? 0) + 1;
+    const estimatedWaitMinutes = activeCount * Number(shop.data()?.averageServiceMinutes ?? 20);
+    transaction.set(reservationRef, {
+      shopId,
+      customerId: uid,
+      customerName: profile.data()?.displayName ?? '',
+      customerPhone: profile.data()?.phoneNumber ?? '',
+      queueNumber,
+      status: 'waiting',
+      source: 'remote',
+      estimatedWaitMinutes,
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    transaction.set(activeRef, {
+      shopId,
+      reservationId: reservationRef.id,
+      customerId: uid,
+      createdAt: FieldValue.serverTimestamp(),
+    });
+    transaction.set(metaRef, {
+      sequence: queueNumber,
+      activeCount: activeCount + 1,
+      updatedAt: FieldValue.serverTimestamp(),
+    }, { merge: true });
+    response = { reservationId: reservationRef.id, queueNumber, estimatedWaitMinutes };
+  });
+  return response!;
+});
+
+export const createWalkInReservation = onCall({ region: REGION }, async (request) => {
+  const uid = uidOf(request);
+  const shopId = requiredText(request.data?.shopId, 'shopId', 100);
+  const customerName = requiredText(request.data?.customerName, 'اسم الزبون', 80);
+  const customerPhone = typeof request.data?.customerPhone === 'string' ? request.data.customerPhone.trim().slice(0, 24) : '';
+  await assertStaff(shopId, uid);
+
+  const shopRef = db.doc('shops/' + shopId);
+  const metaRef = shopRef.collection('meta').doc('queue');
+  const reservationRef = shopRef.collection('reservations').doc();
+  let queueNumber = 0;
+  await db.runTransaction(async (transaction) => {
+    const shop = await transaction.get(shopRef);
+    const meta = await transaction.get(metaRef);
+    if (!shop.exists || shop.data()?.status !== 'open') throw new HttpsError('failed-precondition', 'افتح المحل قبل إضافة زبون للطابور.');
+    const state = meta.data() ?? {};
+    const activeCount = Number(state.activeCount ?? 0);
+    if (activeCount >= Number(shop.data()?.queueCapacity ?? 25)) throw new HttpsError('resource-exhausted', 'وصل الطابور إلى الحد الأقصى.');
+    queueNumber = Number(state.sequence ?? 0) + 1;
+    transaction.set(reservationRef, {
+      shopId,
+      customerId: null,
+      customerName,
+      customerPhone,
+      queueNumber,
+      status: 'waiting',
+      source: 'walk_in',
+      estimatedWaitMinutes: activeCount * Number(shop.data()?.averageServiceMinutes ?? 20),
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    transaction.set(metaRef, { sequence: queueNumber, activeCount: activeCount + 1, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+  });
+  return { reservationId: reservationRef.id, queueNumber };
+});
+
+export const transitionReservation = onCall({ region: REGION }, async (request) => {
+  const uid = uidOf(request);
+  const shopId = requiredText(request.data?.shopId, 'shopId', 100);
+  const reservationId = requiredText(request.data?.reservationId, 'reservationId', 120);
+  const nextStatus = requiredText(request.data?.status, 'status', 24);
+  if (!['called', 'serving', 'completed', 'cancelled', 'skipped'].includes(nextStatus)) {
+    throw new HttpsError('invalid-argument', 'حالة الدور غير معروفة.');
+  }
+
+  const shopRef = db.doc('shops/' + shopId);
+  const reservationRef = shopRef.collection('reservations').doc(reservationId);
+  const metaRef = shopRef.collection('meta').doc('queue');
+
+  await db.runTransaction(async (transaction) => {
+    const reservation = await transaction.get(reservationRef);
+    if (!reservation.exists) throw new HttpsError('not-found', 'الحجز غير موجود.');
+    const data = reservation.data()!;
+    const customerCancel = data.customerId === uid && nextStatus === 'cancelled';
+    let member;
+    if (!customerCancel) {
+      member = await transaction.get(shopRef.collection('members').doc(uid));
+      if (!member.exists || !['owner', 'staff'].includes(String(member.data()?.role))) {
+        throw new HttpsError('permission-denied', 'ليست لديك صلاحية لتغيير حالة هذا الدور.');
+      }
+    } else if (data.status !== 'waiting' && data.status !== 'called') {
+      throw new HttpsError('failed-precondition', 'لا يمكن إلغاء الدور بعد بدء الخدمة.');
+    }
+
+    const transitions: Record<string, string[]> = {
+      waiting: ['called', 'cancelled', 'skipped'],
+      called: ['serving', 'cancelled', 'skipped'],
+      serving: ['completed'],
+    };
+    if (!customerCancel && !(transitions[String(data.status)] ?? []).includes(nextStatus)) {
+      throw new HttpsError('failed-precondition', 'انتقال الحالة غير مسموح.');
+    }
+
+    const terminal = ['completed', 'cancelled', 'skipped'].includes(nextStatus);
+    const meta = await transaction.get(metaRef);
+    const activeRef = data.customerId ? db.doc('activeReservations/' + String(data.customerId)) : null;
+    const active = terminal && activeRef ? await transaction.get(activeRef) : null;
+
+    transaction.update(reservationRef, {
+      status: nextStatus,
+      updatedAt: FieldValue.serverTimestamp(),
+      updatedBy: uid,
+      ...(nextStatus === 'called' ? { calledAt: FieldValue.serverTimestamp() } : {}),
+      ...(nextStatus === 'serving' ? { startedAt: FieldValue.serverTimestamp() } : {}),
+      ...(nextStatus === 'completed' ? { completedAt: FieldValue.serverTimestamp() } : {}),
+    });
+
+    if (terminal) {
+      if (activeRef && active?.exists && active.data()?.reservationId === reservationId) transaction.delete(activeRef);
+      const activeCount = Math.max(0, Number(meta.data()?.activeCount ?? 0) - 1);
+      transaction.set(metaRef, { activeCount, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    }
+  });
+  return { success: true, status: nextStatus };
+});
+
+export const setShopStatus = onCall({ region: REGION }, async (request) => {
+  const uid = uidOf(request);
+  const shopId = requiredText(request.data?.shopId, 'shopId', 100);
+  const status = requiredText(request.data?.status, 'status', 20);
+  if (!['open', 'closed'].includes(status)) throw new HttpsError('invalid-argument', 'حالة المحل غير صحيحة.');
+  await assertStaff(shopId, uid);
+  await db.doc('shops/' + shopId).update({
+    status,
+    updatedAt: FieldValue.serverTimestamp(),
+    updatedBy: uid,
+  });
+  return { success: true, status };
+});

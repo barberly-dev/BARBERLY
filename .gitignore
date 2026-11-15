@@ -6,7 +6,6 @@ build/
 .flutter-plugins
 .flutter-plugins-dependencies
 .metadata
-.flutter-plugins-dependencies
 **/coverage/
 
 # IDE
@@ -25,11 +24,15 @@ build/
 .env.*
 !.env.example
 
-# Firebase secrets
+# Firebase secrets and local state
 .firebase/
 .firebase-*/
 service-account*.json
 *-service-account*.json
+
+# Cloud Functions build/install outputs
+functions/node_modules/
+functions/lib/
 
 # OS
 .DS_Store
