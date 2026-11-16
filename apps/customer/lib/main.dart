@@ -39,21 +39,30 @@ class _CustomerScannerPageState extends State<CustomerScannerPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('مسح رمز دعوة المحل')),
-    body: Stack(children: [
-      MobileScanner(onDetect: _onDetect),
-      Align(
-        alignment: Alignment.center,
-        child: Container(
-          width: 260, height: 260,
-          decoration: BoxDecoration(border: Border.all(color: const Color(0xFFD7B36A), width: 3), borderRadius: BorderRadius.circular(24)),
-        ),
-      ),
-      const Positioned(
-        left: 24, right: 24, bottom: 35,
-        child: Text('وجّه الكاميرا نحو رمز الدعوة الذي يعرضه الحلاق.', textAlign: TextAlign.center,
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, shadows: [Shadow(color: Colors.black87, blurRadius: 8)])),
-      ),
-    ]),
-  );
+        appBar: AppBar(title: const Text('مسح رمز دعوة المحل')),
+        body: Stack(children: [
+          MobileScanner(onDetect: _onDetect),
+          Align(
+            alignment: Alignment.center,
+            child: Container(
+              width: 260,
+              height: 260,
+              decoration: BoxDecoration(
+                  border: Border.all(color: const Color(0xFFD7B36A), width: 3),
+                  borderRadius: BorderRadius.circular(24)),
+            ),
+          ),
+          const Positioned(
+            left: 24,
+            right: 24,
+            bottom: 35,
+            child: Text('وجّه الكاميرا نحو رمز الدعوة الذي يعرضه الحلاق.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                    shadows: [Shadow(color: Colors.black87, blurRadius: 8)])),
+          ),
+        ]),
+      );
 }
