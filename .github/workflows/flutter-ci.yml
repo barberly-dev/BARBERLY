@@ -33,8 +33,6 @@ jobs:
   customer:
     name: Customer release checks and split APKs
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     defaults:
       run:
         working-directory: apps/customer
@@ -63,20 +61,7 @@ jobs:
       - name: Resolve dependencies
         run: flutter pub get
       - name: Check Dart formatting
-        continue-on-error: true
         run: dart format --output=none --set-exit-if-changed lib test ../../packages/barberly_core/lib
-      - name: Export formatted Dart source for review
-        run: |
-          dart format lib test ../barber/lib ../barber/test ../../packages/barberly_core/lib
-          mkdir -p /tmp/barberly-formatted/customer /tmp/barberly-formatted/barber /tmp/barberly-formatted/core
-          cp -R lib test /tmp/barberly-formatted/customer/
-          cp -R ../barber/lib ../barber/test /tmp/barberly-formatted/barber/
-          cp ../../packages/barberly_core/lib/barberly_core.dart /tmp/barberly-formatted/core/
-      - uses: actions/upload-artifact@v4
-        with:
-          name: barberly-customer-formatted-source
-          path: /tmp/barberly-formatted/
-          retention-days: 1
       - name: Analyze customer app
         run: flutter analyze
       - name: Run customer tests
@@ -95,19 +80,6 @@ jobs:
           path: apps/customer/build/app/outputs/flutter-apk/app-*-release.apk
           if-no-files-found: error
           retention-days: 14
-      - name: Commit formatted Dart sources
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-        working-directory: ${{ github.workspace }}
-        run: |
-          git add apps/customer/lib/main.dart apps/customer/test/widget_test.dart apps/barber/lib/main.dart apps/barber/test/widget_test.dart packages/barberly_core/lib/barberly_core.dart
-          if git diff --cached --quiet; then
-            echo "No formatter changes to commit."
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "style: format Dart sources"
-          git push origin HEAD:main
 
   barber:
     name: Barber release checks and split APKs
@@ -139,19 +111,7 @@ jobs:
       - name: Resolve dependencies
         run: flutter pub get
       - name: Check Dart formatting
-        continue-on-error: true
         run: dart format --output=none --set-exit-if-changed lib test ../../packages/barberly_core/lib
-      - name: Export formatted Dart source for review
-        run: |
-          dart format lib test ../../packages/barberly_core/lib
-          mkdir -p /tmp/barberly-formatted
-          cp -R lib test /tmp/barberly-formatted/
-          cp ../../packages/barberly_core/lib/barberly_core.dart /tmp/barberly-formatted/
-      - uses: actions/upload-artifact@v4
-        with:
-          name: barberly-barber-formatted-source
-          path: /tmp/barberly-formatted/
-          retention-days: 1
       - name: Analyze barber app
         run: flutter analyze
       - name: Run barber tests
