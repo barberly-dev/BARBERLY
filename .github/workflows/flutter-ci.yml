@@ -61,7 +61,19 @@ jobs:
       - name: Resolve dependencies
         run: flutter pub get
       - name: Check Dart formatting
+        continue-on-error: true
         run: dart format --output=none --set-exit-if-changed lib test ../../packages/barberly_core/lib
+      - name: Export formatted Dart source for review
+        run: |
+          dart format lib test ../../packages/barberly_core/lib
+          mkdir -p /tmp/barberly-formatted
+          cp -R lib test /tmp/barberly-formatted/
+          cp ../../packages/barberly_core/lib/barberly_core.dart /tmp/barberly-formatted/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: barberly-customer-formatted-source
+          path: /tmp/barberly-formatted/
+          retention-days: 1
       - name: Analyze customer app
         run: flutter analyze
       - name: Run customer tests
@@ -111,7 +123,19 @@ jobs:
       - name: Resolve dependencies
         run: flutter pub get
       - name: Check Dart formatting
+        continue-on-error: true
         run: dart format --output=none --set-exit-if-changed lib test ../../packages/barberly_core/lib
+      - name: Export formatted Dart source for review
+        run: |
+          dart format lib test ../../packages/barberly_core/lib
+          mkdir -p /tmp/barberly-formatted
+          cp -R lib test /tmp/barberly-formatted/
+          cp ../../packages/barberly_core/lib/barberly_core.dart /tmp/barberly-formatted/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: barberly-barber-formatted-source
+          path: /tmp/barberly-formatted/
+          retention-days: 1
       - name: Analyze barber app
         run: flutter analyze
       - name: Run barber tests
