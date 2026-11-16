@@ -311,7 +311,7 @@ class _AuthGate extends StatelessWidget {
             return _LegacyAccountUpgradePage(user: user, role: role);
           }
           if (!user.emailVerified) {
-            return _EmailVerificationPage(user: user, role: role);
+            return _EmailVerificationPage(user: user, role: role, childBuilder: childBuilder);
           }
           return _ProfileGate(
             user: user,
@@ -592,9 +592,10 @@ class _InfoPage extends StatelessWidget {
 }
 
 class _EmailVerificationPage extends StatefulWidget {
-  const _EmailVerificationPage({required this.user, required this.role});
+  const _EmailVerificationPage({required this.user, required this.role, required this.childBuilder});
   final User user;
   final String role;
+  final Widget Function(User) childBuilder;
 
   @override
   State<_EmailVerificationPage> createState() => _EmailVerificationPageState();
@@ -756,9 +757,7 @@ class _EmailVerificationPageState extends State<_EmailVerificationPage> {
       return _ProfileGate(
         user: user,
         role: widget.role,
-        child: widget.role == 'customer'
-            ? _CustomerDashboard(user: user, scanInvitation: (_) async => null)
-            : _BarberDashboard(user: user),
+        child: widget.childBuilder(user),
       );
     }
     return Scaffold(
