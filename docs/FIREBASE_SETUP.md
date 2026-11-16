@@ -11,7 +11,7 @@ In Firebase Console, open project barberly-1f089 and add these Android apps with
 
 Copy each Android Firebase App ID. The Web API key and Messaging Sender ID are in Project settings > General.
 
-Enable Authentication > Phone and create the Cloud Firestore database. Phone authentication also requires the SHA-1 and SHA-256 certificate fingerprints of the Android signing certificate. Add those fingerprints in each Firebase Android app settings before attempting live SMS verification.
+Enable Authentication > Email/Password (Email link verification is sent after account creation) and create the Cloud Firestore database. BARBERLY signs users in with an email address and password, then requires the Firebase email-verification link before opening the app. The phone number is collected only as private contact information; it is not used for sign-in or SMS verification. Google and Phone providers are not used by the current app sign-in screen.
 
 ## 2. Add GitHub Actions repository variables
 
@@ -25,7 +25,11 @@ Open BARBERLY > Settings > Secrets and variables > Actions > Variables and add:
 
 These are client configuration identifiers, not service-account credentials. Restrict the API key in Google Cloud where applicable. The workflow injects them at build time. When app IDs are missing, the APK intentionally displays a setup notice rather than fake login controls.
 
-## 3. Deploy Firestore rules and Cloud Functions
+## 3. Email verification, Firestore rules and Cloud Functions
+
+The app calls `sendEmailVerification()` after registration and offers a resend action. A user must open the link in their email app and return to BARBERLY to refresh the verification state. Both Firestore rules and callable backend operations reject accounts whose Firebase `email_verified` claim is not true. The profile stores a normalized Algerian phone number for private contact only.
+
+To activate the updated security policy and backend guard, deploy the rules and functions only after explicitly reviewing and approving the deployment:
 
 Run these commands from a trusted machine with Firebase CLI access:
 
