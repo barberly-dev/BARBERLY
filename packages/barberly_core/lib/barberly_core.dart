@@ -261,7 +261,7 @@ class _BrandMark extends StatelessWidget {
                 fontWeight: FontWeight.w900,
                 letterSpacing: 3)),
         const SizedBox(height: 3),
-        const Text('SMART QUEUE. PERFECT CUT.',
+        const Text('دورك منظم. ووقتك ثمين.',
             style: TextStyle(color: _muted, fontSize: 9, letterSpacing: 1.4)),
       ]);
 }
@@ -308,7 +308,7 @@ class _AuthGate extends StatelessWidget {
           final user = snapshot.data;
           if (user == null) return _EmailAuthPage(role: role);
           if (user.email == null || user.email!.isEmpty) {
-            return _LegacyAccountUpgradePage(user: user, role: role);
+            return _LegacyAccountUpgradePage(user: user, role: role, childBuilder: childBuilder);
           }
           if (!user.emailVerified) {
             return _EmailVerificationPage(user: user, role: role, childBuilder: childBuilder);
@@ -1081,9 +1081,10 @@ class _EmailAuthPageState extends State<_EmailAuthPage> {
 }
 
 class _LegacyAccountUpgradePage extends StatefulWidget {
-  const _LegacyAccountUpgradePage({required this.user, required this.role});
+  const _LegacyAccountUpgradePage({required this.user, required this.role, required this.childBuilder});
   final User user;
   final String role;
+  final Widget Function(User) childBuilder;
 
   @override
   State<_LegacyAccountUpgradePage> createState() =>
@@ -1099,6 +1100,7 @@ class _LegacyAccountUpgradePageState extends State<_LegacyAccountUpgradePage> {
   final _password = TextEditingController();
   bool _busy = false;
   bool _hidePassword = true;
+  User? _linkedUser;
   String? _error;
 
   @override
@@ -1141,6 +1143,7 @@ class _LegacyAccountUpgradePageState extends State<_LegacyAccountUpgradePage> {
         _pendingPhoneKey(email),
         normalizeAlgerianPhone(_phone.text),
       );
+      if (mounted) setState(() => _linkedUser = user);
       await user.sendEmailVerification();
     } catch (e) {
       if (mounted) {
@@ -1153,7 +1156,16 @@ class _LegacyAccountUpgradePageState extends State<_LegacyAccountUpgradePage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
+    final linkedUser = _linkedUser;
+    if (linkedUser != null) {
+      return _EmailVerificationPage(
+        user: linkedUser,
+        role: widget.role,
+        childBuilder: widget.childBuilder,
+      );
+    }
+    return Scaffold(
         body: SafeArea(
           child: Center(
             child: SingleChildScrollView(
@@ -1250,6 +1262,7 @@ class _LegacyAccountUpgradePageState extends State<_LegacyAccountUpgradePage> {
           ),
         ),
       );
+  }
 }
 
 bool _isValidAlgerianPhone(String value) {
