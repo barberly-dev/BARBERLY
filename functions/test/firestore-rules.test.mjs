@@ -52,14 +52,25 @@ beforeEach(async () => {
   });
 });
 
-function signedIn(uid, phoneNumber = '+213551234567') {
-  return testEnv.authenticatedContext(uid, { phone_number: phoneNumber }).firestore();
+function signedIn(uid) {
+  return testEnv.authenticatedContext(uid, {
+    email: `${uid}@example.com`,
+    email_verified: true,
+  }).firestore();
+}
+
+function signedInUnverified(uid) {
+  return testEnv.authenticatedContext(uid, {
+    email: `${uid}@example.com`,
+    email_verified: false,
+  }).firestore();
 }
 
 function profile(uid, phoneNumber = '+213551234567') {
   return {
     uid,
     displayName: 'Test User',
+    email: `${uid}@example.com`,
     phoneNumber,
     role: 'customer',
     createdAt: serverTimestamp(),
@@ -77,6 +88,8 @@ test('a user can create and update only their own limited profile fields', async
   await assertFails(setDoc(doc(alice, 'profiles/bob'), profile('bob')));
   await assertFails(updateDoc(doc(alice, 'profiles/alice'), { role: 'barber' }));
   await assertFails(getDoc(doc(alice, 'profiles/bob')));
+  const unverified = signedInUnverified('unverified');
+  await assertFails(setDoc(doc(unverified, 'profiles/unverified'), profile('unverified')));
 });
 
 test('shop documents are readable only by current members', async () => {
