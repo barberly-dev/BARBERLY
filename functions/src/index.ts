@@ -8,8 +8,11 @@ initializeApp();
 const db = getFirestore();
 const REGION = 'europe-west1';
 
-function uidOf(request: { auth?: { uid: string } | null }): string {
+function uidOf(request: { auth?: { uid: string; token?: { email_verified?: boolean } } | null }): string {
   if (!request.auth?.uid) throw new HttpsError('unauthenticated', 'يجب تسجيل الدخول أولاً.');
+  if (request.auth.token?.email_verified !== true) {
+    throw new HttpsError('permission-denied', 'أكد بريدك الإلكتروني قبل استعمال خدمات BARBERLY.');
+  }
   return request.auth.uid;
 }
 
