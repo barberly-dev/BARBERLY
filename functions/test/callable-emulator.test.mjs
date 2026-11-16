@@ -20,9 +20,13 @@ const auth = getAuth(app);
 const db = getFirestore(app);
 const createdUsers = [];
 
-async function createIdentity(label) {
+async function createIdentity(label, emailVerified = true) {
   const uid = `${label}-${randomBytes(6).toString('hex')}`;
-  await auth.createUser({ uid });
+  await auth.createUser({
+    uid,
+    email: `${uid}@example.com`,
+    emailVerified,
+  });
   createdUsers.push(uid);
   const customToken = await auth.createCustomToken(uid);
   const signInResponse = await fetch(
@@ -44,6 +48,7 @@ async function createProfile(uid, role, displayName) {
     uid,
     role,
     displayName,
+    email: `${uid}@example.com`,
     phoneNumber: '+213551234567',
     createdAt: FieldValue.serverTimestamp(),
     updatedAt: FieldValue.serverTimestamp(),
@@ -87,11 +92,20 @@ test('callable backend supports the complete private-invitation and queue lifecy
     const customer = await createIdentity('customer');
     const secondCustomer = await createIdentity('second-customer');
     const expiredCustomer = await createIdentity('expired-customer');
+    const unverifiedBarber = await createIdentity('unverified-barber', false);
 
     await createProfile(barber.uid, 'barber', 'BARBERLY Owner');
     await createProfile(customer.uid, 'customer', 'BARBERLY Customer');
     await createProfile(secondCustomer.uid, 'customer', 'Second Customer');
     await createProfile(expiredCustomer.uid, 'customer', 'Expired Customer');
+    await createProfile(unverifiedBarber.uid, 'barber', 'Unverified Barber');
+
+    await expectFunctionError(
+      'createShop',
+      { name: 'Unverified Shop', city: 'Oran' },
+      unverifiedBarber.idToken,
+      'PERMISSION_DENIED',
+    );
 
     await expectFunctionError(
       'createShop',
