@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 const _ink = Color(0xFF171717);
 const _gold = Color(0xFFD7B36A);
@@ -296,23 +297,37 @@ class _AuthGate extends StatelessWidget {
   const _AuthGate({required this.role, required this.childBuilder});
   final String role;
   final Widget Function(User) childBuilder;
+
   @override
   Widget build(BuildContext context) => StreamBuilder<User?>(
         stream: FirebaseAuth.instance.authStateChanges(),
         builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting)
+          if (snapshot.connectionState == ConnectionState.waiting) {
             return const _LoadingPage();
+          }
           final user = snapshot.data;
-          return user == null
-              ? _PhoneAuthPage(role: role)
-              : _ProfileGate(user: user, role: role, child: childBuilder(user));
+          if (user == null) return _EmailAuthPage(role: role);
+          if (user.email == null || user.email!.isEmpty) {
+            return _LegacyAccountUpgradePage(user: user, role: role);
+          }
+          if (!user.emailVerified) {
+            return _EmailVerificationPage(user: user, role: role);
+          }
+          return _ProfileGate(
+            user: user,
+            role: role,
+            child: childBuilder(user),
+          );
         },
       );
 }
 
 class _ProfileGate extends StatelessWidget {
-  const _ProfileGate(
-      {required this.user, required this.role, required this.child});
+  const _ProfileGate({
+    required this.user,
+    required this.role,
+    required this.child,
+  });
   final User user;
   final String role;
   final Widget child;
@@ -325,50 +340,76 @@ class _ProfileGate extends StatelessWidget {
             .doc(user.uid)
             .snapshots(),
         builder: (context, snapshot) {
-          if (snapshot.hasError)
+          if (snapshot.hasError) {
             return _InfoPage(
-                title: 'تعذر تحميل الحساب',
-                message: _friendlyError(snapshot.error!));
+              title: 'تعذر تحميل الحساب',
+              message: _friendlyError(snapshot.error!),
+            );
+          }
           if (!snapshot.hasData) return const _LoadingPage();
-          if (!snapshot.data!.exists)
-            return _ProfileCompletionPage(user: user, role: role);
-          final profileRole = snapshot.data!.data()?['role'];
-          if (profileRole != role) return _RoleMismatchPage();
+          final data = snapshot.data!.data() ?? <String, dynamic>{};
+          if (snapshot.data!.exists && data['role'] != role) {
+            return _RoleMismatchPage();
+          }
+          final name = data['displayName'] as String? ?? user.displayName ?? '';
+          final phone = data['phoneNumber'] as String? ?? '';
+          if (!snapshot.data!.exists || name.trim().isEmpty || phone.trim().isEmpty) {
+            return _ProfileCompletionPage(
+              user: user,
+              role: role,
+              initialName: name,
+              initialPhone: phone,
+            );
+          }
           return child;
         },
       );
 }
 
 class _ProfileCompletionPage extends StatefulWidget {
-  const _ProfileCompletionPage({required this.user, required this.role});
+  const _ProfileCompletionPage({
+    required this.user,
+    required this.role,
+    this.initialName = '',
+    this.initialPhone = '',
+  });
   final User user;
   final String role;
+  final String initialName;
+  final String initialPhone;
 
   @override
   State<_ProfileCompletionPage> createState() => _ProfileCompletionPageState();
 }
 
 class _ProfileCompletionPageState extends State<_ProfileCompletionPage> {
-  final _name = TextEditingController();
+  late final TextEditingController _name =
+      TextEditingController(text: widget.initialName);
+  late final TextEditingController _phone =
+      TextEditingController(text: widget.initialPhone);
   bool _busy = false;
   String? _error;
 
   @override
   void dispose() {
     _name.dispose();
+    _phone.dispose();
     super.dispose();
   }
 
   Future<void> _save() async {
     final name = _name.text.trim();
+    final phoneInput = _phone.text.trim();
     if (name.length < 2) {
-      setState(() => _error = 'أدخل اسمك الكامل لإكمال إنشاء الحساب.');
+      setState(() => _error = 'اكتب اسمك ولقبك باش نكملولك الحساب.');
       return;
     }
-    final phone = widget.user.phoneNumber;
-    if (phone == null || phone.isEmpty) {
-      setState(() => _error =
-          'تعذر قراءة رقم الهاتف الموثق. سجّل الخروج وحاول التحقق مجدداً.');
+    if (!_isValidAlgerianPhone(phoneInput)) {
+      setState(() => _error = 'أدخل رقم هاتف جزائري صحيح للتواصل معك.');
+      return;
+    }
+    if (!widget.user.emailVerified || widget.user.email == null) {
+      setState(() => _error = 'أكد بريدك الإلكتروني أولاً قبل إكمال الحساب.');
       return;
     }
     setState(() {
@@ -376,73 +417,120 @@ class _ProfileCompletionPageState extends State<_ProfileCompletionPage> {
       _error = null;
     });
     try {
-      await FirebaseFirestore.instance
-          .collection('profiles')
-          .doc(widget.user.uid)
-          .set({
+      await widget.user.updateDisplayName(name);
+      await widget.user.getIdToken(true);
+      final ref =
+          FirebaseFirestore.instance.collection('profiles').doc(widget.user.uid);
+      final existing = await ref.get();
+      if (existing.exists && existing.data()?['role'] != widget.role) {
+        if (mounted) {
+          setState(() {
+            _busy = false;
+            _error = 'هذا البريد مرتبط بنوع حساب آخر. افتح التطبيق المناسب لحسابك.';
+          });
+        }
+        return;
+      }
+      final values = <String, dynamic>{
         'uid': widget.user.uid,
         'displayName': name,
-        'phoneNumber': phone,
+        'email': widget.user.email!.trim().toLowerCase(),
+        'phoneNumber': normalizeAlgerianPhone(phoneInput),
         'role': widget.role,
-        'createdAt': FieldValue.serverTimestamp(),
         'updatedAt': FieldValue.serverTimestamp(),
-      });
+      };
+      if (!existing.exists) {
+        values['createdAt'] = FieldValue.serverTimestamp();
+      }
+      await ref.set(values, SetOptions(merge: true));
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _busy = false;
           _error = _friendlyError(e);
         });
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
         body: SafeArea(
-            child: Center(
-                child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 430),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const _BrandMark(),
-                  const SizedBox(height: 30),
-                  Text('أكمل إنشاء حسابك',
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 430),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const _BrandMark(),
+                    const SizedBox(height: 30),
+                    Text(
+                      'باقي غير خطوة صغيرة',
                       textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.headlineSmall),
-                  const SizedBox(height: 8),
-                  const Text(
-                      'تم التحقق من رقم هاتفك. أدخل اسمك مرة واحدة للمتابعة.',
-                      textAlign: TextAlign.center),
-                  const SizedBox(height: 24),
-                  TextField(
+                      style: Theme.of(context).textTheme.headlineSmall,
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'كمّل معلوماتك باش يكون التواصل مع حلاقك ساهل وآمن.',
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 24),
+                    TextField(
                       controller: _name,
-                      textInputAction: TextInputAction.done,
+                      textInputAction: TextInputAction.next,
                       decoration: const InputDecoration(
-                          labelText: 'الاسم الكامل',
-                          prefixIcon: Icon(Icons.person_outline))),
-                  const SizedBox(height: 16),
-                  FilledButton(
+                        labelText: 'الاسم واللقب',
+                        prefixIcon: Icon(Icons.person_outline),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _phone,
+                      keyboardType: TextInputType.phone,
+                      textDirection: TextDirection.ltr,
+                      decoration: const InputDecoration(
+                        labelText: 'رقم الهاتف للتواصل',
+                        hintText: '05XXXXXXXX',
+                        prefixIcon: Icon(Icons.phone_outlined),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'رقمك يبقى خاص، ويظهر غير داخل العلاقة بينك وبين المحل المرتبط بحسابك.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 11, color: _muted, height: 1.5),
+                    ),
+                    const SizedBox(height: 18),
+                    FilledButton(
                       onPressed: _busy ? null : _save,
                       child: _busy
                           ? const _ButtonLoader()
-                          : const Text('حفظ ومتابعة')),
-                  if (_error != null)
-                    Padding(
+                          : const Text('حفظ ومتابعة'),
+                    ),
+                    if (_error != null)
+                      Padding(
                         padding: const EdgeInsets.only(top: 14),
-                        child: Text(_error!,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(color: Colors.red))),
-                  const SizedBox(height: 18),
-                  TextButton(
-                      onPressed:
-                          _busy ? null : () => FirebaseAuth.instance.signOut(),
-                      child: const Text('تسجيل الخروج')),
-                ],
-              )),
-        ))),
+                        child: Text(
+                          _error!,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: Colors.red),
+                        ),
+                      ),
+                    const SizedBox(height: 18),
+                    TextButton(
+                      onPressed: _busy
+                          ? null
+                          : () => FirebaseAuth.instance.signOut(),
+                      child: const Text('تسجيل الخروج'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
       );
 }
 
@@ -450,24 +538,34 @@ class _RoleMismatchPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
         body: SafeArea(
-            child: Center(
-                child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const _BrandMark(),
-            const SizedBox(height: 24),
-            const Text('نوع الحساب غير متوافق مع هذا التطبيق',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
-            const SizedBox(height: 10),
-            const Text('استخدم تطبيق الحلاق أو تطبيق الزبون المطابق لحسابك.',
-                textAlign: TextAlign.center),
-            const SizedBox(height: 20),
-            FilledButton(
-                onPressed: () => FirebaseAuth.instance.signOut(),
-                child: const Text('تسجيل الخروج')),
-          ]),
-        ))),
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const _BrandMark(),
+                  const SizedBox(height: 24),
+                  const Text(
+                    'هذا الحساب مخصص للتطبيق الآخر',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
+                  ),
+                  const SizedBox(height: 10),
+                  const Text(
+                    'استعمل تطبيق الحلاق أو تطبيق الزبون المطابق لحسابك.',
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 20),
+                  FilledButton(
+                    onPressed: () => FirebaseAuth.instance.signOut(),
+                    child: const Text('تسجيل الخروج'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       );
 }
 
@@ -475,236 +573,723 @@ class _InfoPage extends StatelessWidget {
   const _InfoPage({required this.title, required this.message});
   final String title;
   final String message;
+
   @override
   Widget build(BuildContext context) => Scaffold(
         body: SafeArea(
-            child: Center(
-                child: Padding(
-          padding: const EdgeInsets.all(24),
-          child:
-              _InfoCard(icon: Icons.error_outline, title: title, body: message),
-        ))),
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: _InfoCard(
+                icon: Icons.error_outline,
+                title: title,
+                body: message,
+              ),
+            ),
+          ),
+        ),
       );
 }
 
-class _PhoneAuthPage extends StatefulWidget {
-  const _PhoneAuthPage({required this.role});
+class _EmailVerificationPage extends StatefulWidget {
+  const _EmailVerificationPage({required this.user, required this.role});
+  final User user;
   final String role;
+
   @override
-  State<_PhoneAuthPage> createState() => _PhoneAuthPageState();
+  State<_EmailVerificationPage> createState() => _EmailVerificationPageState();
 }
 
-class _PhoneAuthPageState extends State<_PhoneAuthPage> {
+class _EmailVerificationPageState extends State<_EmailVerificationPage> {
+  late final TextEditingController _name =
+      TextEditingController(text: widget.user.displayName ?? '');
   final _phone = TextEditingController();
+  bool _busy = false;
+  bool _resending = false;
+  User? _verifiedUser;
+  String? _message;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPendingPhone();
+  }
+
+  Future<void> _loadPendingPhone() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final email = widget.user.email?.trim().toLowerCase() ?? '';
+      final value = prefs.getString(_pendingPhoneKey(email));
+      if (mounted && value != null && value.isNotEmpty && _phone.text.isEmpty) {
+        setState(() => _phone.text = value);
+      } else if (mounted && widget.user.phoneNumber != null && _phone.text.isEmpty) {
+        setState(() => _phone.text = widget.user.phoneNumber!);
+      }
+    } catch (_) {
+      // The phone field remains available for manual entry if local storage is unavailable.
+    }
+  }
+
+  Future<void> _resend() async {
+    setState(() {
+      _resending = true;
+      _error = null;
+      _message = null;
+    });
+    try {
+      final current = FirebaseAuth.instance.currentUser ?? widget.user;
+      await current.sendEmailVerification();
+      if (mounted) {
+        setState(() {
+          _resending = false;
+          _message = 'بعثنالك رابط التفعيل من جديد. شوف بريدك الإلكتروني.';
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _resending = false;
+          _error = _friendlyError(e);
+        });
+      }
+    }
+  }
+
+  Future<void> _checkVerification() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+      _message = null;
+    });
+    try {
+      final current = FirebaseAuth.instance.currentUser ?? widget.user;
+      await current.reload();
+      final user = FirebaseAuth.instance.currentUser ?? current;
+      if (!user.emailVerified) {
+        if (mounted) {
+          setState(() {
+            _busy = false;
+            _message = 'مازال ما وصلناش تأكيد البريد. افتح الرابط في رسالتك ثم عاود المحاولة.';
+          });
+        }
+        return;
+      }
+      await user.getIdToken(true);
+      final ref = FirebaseFirestore.instance.collection('profiles').doc(user.uid);
+      final existing = await ref.get();
+      if (existing.exists && existing.data()?['role'] != widget.role) {
+        if (mounted) {
+          setState(() {
+            _verifiedUser = user;
+            _busy = false;
+          });
+        }
+        return;
+      }
+      final stored = existing.data() ?? <String, dynamic>{};
+      final name = _name.text.trim().isNotEmpty
+          ? _name.text.trim()
+          : (stored['displayName'] as String? ?? user.displayName ?? '').trim();
+      final phoneInput = _phone.text.trim().isNotEmpty
+          ? _phone.text.trim()
+          : (stored['phoneNumber'] as String? ?? user.phoneNumber ?? '').trim();
+      if (name.length < 2) {
+        if (mounted) {
+          setState(() {
+            _busy = false;
+            _error = 'اكتب اسمك الكامل لإكمال حسابك.';
+          });
+        }
+        return;
+      }
+      if (!_isValidAlgerianPhone(phoneInput)) {
+        if (mounted) {
+          setState(() {
+            _busy = false;
+            _error = 'أدخل رقم هاتف جزائري صحيح للتواصل معك.';
+          });
+        }
+        return;
+      }
+      await user.updateDisplayName(name);
+      final values = <String, dynamic>{
+        'uid': user.uid,
+        'displayName': name,
+        'email': user.email!.trim().toLowerCase(),
+        'phoneNumber': normalizeAlgerianPhone(phoneInput),
+        'role': widget.role,
+        'updatedAt': FieldValue.serverTimestamp(),
+      };
+      if (!existing.exists) values['createdAt'] = FieldValue.serverTimestamp();
+      await ref.set(values, SetOptions(merge: true));
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_pendingPhoneKey(user.email!.trim().toLowerCase()));
+      if (mounted) {
+        setState(() {
+          _verifiedUser = user;
+          _busy = false;
+          _message = 'تم تأكيد بريدك وتجهيز حسابك بنجاح. مرحبا بيك!';
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = _friendlyError(e);
+        });
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _phone.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final user = _verifiedUser;
+    if (user != null) {
+      return _ProfileGate(
+        user: user,
+        role: widget.role,
+        child: widget.role == 'customer'
+            ? _CustomerDashboard(user: user, scanInvitation: (_) async => null)
+            : _BarberDashboard(user: user),
+      );
+    }
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 430),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const _BrandMark(),
+                  const SizedBox(height: 30),
+                  Text(
+                    'بريدك هو مفتاح حسابك',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                  const SizedBox(height: 10),
+                  const Text(
+                    'بعثنالك رابط تفعيل. افتح رسالتك واضغط على الرابط، ومن بعد ارجع لهنا باش نكملولك التسجيل.',
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 20),
+                  _InfoCard(
+                    icon: Icons.mark_email_read_outlined,
+                    title: widget.user.email ?? 'البريد الإلكتروني',
+                    body: 'تأكد من صندوق الوارد، وحتى مجلد الرسائل غير المرغوب فيها.',
+                  ),
+                  const SizedBox(height: 18),
+                  TextField(
+                    controller: _name,
+                    textInputAction: TextInputAction.next,
+                    decoration: const InputDecoration(
+                      labelText: 'الاسم واللقب',
+                      prefixIcon: Icon(Icons.person_outline),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _phone,
+                    keyboardType: TextInputType.phone,
+                    textDirection: TextDirection.ltr,
+                    decoration: const InputDecoration(
+                      labelText: 'رقم الهاتف للتواصل',
+                      hintText: '05XXXXXXXX',
+                      prefixIcon: Icon(Icons.phone_outlined),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'رقمك يبقى خاص، وما يبان غير داخل المحل المرتبط بحسابك.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 11, color: _muted),
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    onPressed: _busy ? null : _checkVerification,
+                    child: _busy
+                        ? const _ButtonLoader()
+                        : const Text('فعّلت البريد، كمّل التسجيل'),
+                  ),
+                  OutlinedButton(
+                    onPressed: _resending ? null : _resend,
+                    child: _resending
+                        ? const _ButtonLoader()
+                        : const Text('إعادة إرسال رابط التفعيل'),
+                  ),
+                  if (_message != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Text(
+                        _message!,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: Color(0xFF276749)),
+                      ),
+                    ),
+                  if (_error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Text(
+                        _error!,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: Colors.red),
+                      ),
+                    ),
+                  const SizedBox(height: 16),
+                  TextButton(
+                    onPressed: _busy || _resending
+                        ? null
+                        : () => FirebaseAuth.instance.signOut(),
+                    child: const Text('تسجيل الخروج'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EmailAuthPage extends StatefulWidget {
+  const _EmailAuthPage({required this.role});
+  final String role;
+
+  @override
+  State<_EmailAuthPage> createState() => _EmailAuthPageState();
+}
+
+class _EmailAuthPageState extends State<_EmailAuthPage> {
   final _name = TextEditingController();
-  final _code = TextEditingController();
-  String? _verificationId;
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  final _phone = TextEditingController();
+  bool _registering = false;
+  bool _hidePassword = true;
   bool _busy = false;
   String? _error;
 
   @override
   void dispose() {
-    _phone.dispose();
     _name.dispose();
-    _code.dispose();
+    _email.dispose();
+    _password.dispose();
+    _phone.dispose();
     super.dispose();
   }
 
-  String _normalizedPhone() => normalizeAlgerianPhone(_phone.text);
+  bool _validEmail(String value) =>
+      RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(value.trim());
 
-  Future<void> _sendCode() async {
-    if (_phone.text.trim().replaceAll(RegExp(r'[^0-9]'), '').length < 8) {
-      setState(() => _error = 'أدخل رقم هاتف صحيحاً.');
+  Future<void> _submit() async {
+    final email = _email.text.trim().toLowerCase();
+    final password = _password.text;
+    if (!_validEmail(email)) {
+      setState(() => _error = 'أدخل بريداً إلكترونياً صحيحاً.');
       return;
     }
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      await FirebaseAuth.instance.verifyPhoneNumber(
-        phoneNumber: _normalizedPhone(),
-        timeout: const Duration(seconds: 60),
-        verificationCompleted: (credential) => _completeSignIn(credential),
-        verificationFailed: (exception) {
-          if (mounted)
-            setState(() {
-              _busy = false;
-              _error = _authError(exception);
-            });
-        },
-        codeSent: (verificationId, resendToken) {
-          if (mounted)
-            setState(() {
-              _verificationId = verificationId;
-              _busy = false;
-            });
-        },
-        codeAutoRetrievalTimeout: (verificationId) =>
-            _verificationId = verificationId,
-      );
-    } catch (e) {
-      if (mounted)
-        setState(() {
-          _busy = false;
-          _error = _friendlyError(e);
-        });
-    }
-  }
-
-  Future<void> _verifyCode() async {
-    final id = _verificationId;
-    if (id == null || _code.text.trim().length < 4) {
-      setState(() => _error = 'أدخل رمز التحقق الذي وصلك برسالة SMS.');
+    if (password.length < 6) {
+      setState(() => _error = 'كلمة المرور لازم تكون 6 أحرف على الأقل.');
       return;
     }
-    await _completeSignIn(PhoneAuthProvider.credential(
-        verificationId: id, smsCode: _code.text.trim()));
-  }
-
-  Future<void> _completeSignIn(PhoneAuthCredential credential) async {
-    if (!mounted) return;
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      final result =
-          await FirebaseAuth.instance.signInWithCredential(credential);
-      final user = result.user!;
-      final ref =
-          FirebaseFirestore.instance.collection('profiles').doc(user.uid);
-      final profile = await ref.get();
-      if (profile.exists) {
-        if (profile.data()?['role'] != widget.role) {
-          await FirebaseAuth.instance.signOut();
-          throw Exception(
-              'هذا الرقم مرتبط بنوع حساب مختلف. استخدم التطبيق الصحيح.');
-        }
-        if (_name.text.trim().length >= 2) {
-          await ref.update({
-            'displayName': _name.text.trim(),
-            'updatedAt': FieldValue.serverTimestamp()
-          });
-        }
-      } else if (_name.text.trim().length >= 2) {
-        await _createProfile(user);
+    if (_registering) {
+      if (_name.text.trim().length < 2) {
+        setState(() => _error = 'اكتب اسمك الكامل.');
+        return;
       }
-      // New users who did not enter a name are routed by _ProfileGate to profile completion.
-      if (mounted) setState(() => _busy = false);
+      if (!_isValidAlgerianPhone(_phone.text)) {
+        setState(() => _error = 'أدخل رقم هاتف جزائري صحيح للتواصل معك.');
+        return;
+      }
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      if (_registering) {
+        final normalizedPhone = normalizeAlgerianPhone(_phone.text);
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(_pendingPhoneKey(email), normalizedPhone);
+        final result = await FirebaseAuth.instance.createUserWithEmailAndPassword(
+          email: email,
+          password: password,
+        );
+        final user = result.user!;
+        await user.updateDisplayName(_name.text.trim());
+        await user.sendEmailVerification();
+      } else {
+        await FirebaseAuth.instance.signInWithEmailAndPassword(
+          email: email,
+          password: password,
+        );
+      }
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _busy = false;
-          _error = _friendlyError(e);
+          _error = _authMessage(e);
         });
-    }
-  }
-
-  Future<void> _createProfile(User user) async {
-    await FirebaseFirestore.instance.collection('profiles').doc(user.uid).set({
-      'uid': user.uid,
-      'displayName': _name.text.trim(),
-      'phoneNumber': user.phoneNumber ?? _normalizedPhone(),
-      'role': widget.role,
-      'createdAt': FieldValue.serverTimestamp(),
-      'updatedAt': FieldValue.serverTimestamp(),
-    });
-    if (mounted) setState(() => _busy = false);
-  }
-
-  String _authError(FirebaseAuthException exception) {
-    switch (exception.code) {
-      case 'invalid-phone-number':
-        return 'رقم الهاتف غير صحيح.';
-      case 'too-many-requests':
-        return 'تم طلب رموز كثيرة. حاول لاحقاً.';
-      case 'quota-exceeded':
-        return 'تم بلوغ حد رسائل التحقق في Firebase.';
-      case 'network-request-failed':
-        return 'تحقق من اتصال الإنترنت.';
-      default:
-        return exception.message ?? 'تعذر إرسال رمز التحقق.';
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final customer = widget.role == 'customer';
+    final title = customer ? 'مرحبا بيك في BARBERLY' : 'مرحبا بيك في فضاء الحلاق';
+    final subtitle = customer
+        ? 'موعدك منظم، ووقتك محفوظ. نخليولك تجربة الحلاقة أسهل.'
+        : 'نظّم خدمتك، تابع أدوارك، وخلي وقتك لزبائنك.';
     return Scaffold(
-        body: SafeArea(
-            child: Center(
-                child: SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 430),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const _BrandMark(),
-              const SizedBox(height: 36),
-              Text(customer ? 'أهلاً بك في BARBERLY' : 'مساحة إدارة الحلاق',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.headlineSmall),
-              const SizedBox(height: 8),
-              const Text('سجّل الدخول برقم هاتفك لتأمين حسابك ومتابعة بياناتك.',
-                  textAlign: TextAlign.center),
-              const SizedBox(height: 26),
-              TextField(
-                  controller: _name,
-                  textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(
-                      labelText: 'الاسم الكامل (للحساب الجديد، اختياري للدخول)',
-                      prefixIcon: Icon(Icons.person_outline))),
-              const SizedBox(height: 13),
-              TextField(
-                  controller: _phone,
-                  keyboardType: TextInputType.phone,
-                  textDirection: TextDirection.ltr,
-                  decoration: const InputDecoration(
-                      labelText: 'رقم الهاتف',
-                      hintText: '05XXXXXXXX',
-                      prefixIcon: Icon(Icons.phone_outlined))),
-              if (_verificationId != null) ...[
-                const SizedBox(height: 13),
-                TextField(
-                    controller: _code,
-                    keyboardType: TextInputType.number,
-                    textDirection: TextDirection.ltr,
-                    decoration: const InputDecoration(
-                        labelText: 'رمز التحقق SMS',
-                        prefixIcon: Icon(Icons.sms_outlined))),
-              ],
-              const SizedBox(height: 18),
-              FilledButton(
-                onPressed: _busy
-                    ? null
-                    : (_verificationId == null ? _sendCode : _verifyCode),
-                child: _busy
-                    ? const _ButtonLoader()
-                    : Text(_verificationId == null
-                        ? 'إرسال رمز التحقق'
-                        : 'تأكيد الرمز والدخول'),
-              ),
-              if (_verificationId != null)
-                TextButton(
-                    onPressed: _busy ? null : _sendCode,
-                    child: const Text('إعادة إرسال الرمز')),
-              if (_error != null) ...[
-                const SizedBox(height: 14),
-                Text(_error!,
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 430),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const _BrandMark(),
+                  const SizedBox(height: 32),
+                  Text(
+                    title,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.red)),
-              ],
-              const SizedBox(height: 24),
-              const Text(
-                  'باستخدامك BARBERLY، أنت توافق على استخدام رقم الهاتف للتحقق من الحساب.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 11, color: _muted, height: 1.6)),
-            ],
-          )),
-    ))));
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(subtitle, textAlign: TextAlign.center),
+                  const SizedBox(height: 25),
+                  if (_registering) ...[
+                    TextField(
+                      controller: _name,
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(
+                        labelText: 'الاسم واللقب',
+                        prefixIcon: Icon(Icons.person_outline),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _phone,
+                      keyboardType: TextInputType.phone,
+                      textDirection: TextDirection.ltr,
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(
+                        labelText: 'رقم الهاتف للتواصل',
+                        hintText: '05XXXXXXXX',
+                        prefixIcon: Icon(Icons.phone_outlined),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  TextField(
+                    controller: _email,
+                    keyboardType: TextInputType.emailAddress,
+                    autocorrect: false,
+                    textDirection: TextDirection.ltr,
+                    textInputAction: TextInputAction.next,
+                    decoration: const InputDecoration(
+                      labelText: 'البريد الإلكتروني',
+                      hintText: 'name@example.com',
+                      prefixIcon: Icon(Icons.alternate_email_rounded),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _password,
+                    obscureText: _hidePassword,
+                    textDirection: TextDirection.ltr,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) => _busy ? null : _submit(),
+                    decoration: InputDecoration(
+                      labelText: 'كلمة المرور',
+                      prefixIcon: const Icon(Icons.lock_outline_rounded),
+                      suffixIcon: IconButton(
+                        onPressed: () => setState(() => _hidePassword = !_hidePassword),
+                        icon: Icon(_hidePassword
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined),
+                      ),
+                    ),
+                  ),
+                  if (_registering) ...[
+                    const SizedBox(height: 9),
+                    const Text(
+                      'رقمك نستعملوه للتواصل فقط، وما كاين حتى تحقق عبر SMS.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 11, color: _muted),
+                    ),
+                  ],
+                  const SizedBox(height: 18),
+                  FilledButton(
+                    onPressed: _busy ? null : _submit,
+                    child: _busy
+                        ? const _ButtonLoader()
+                        : Text(_registering ? 'إنشاء حساب وإرسال رابط التفعيل' : 'دخول لحسابك'),
+                  ),
+                  TextButton(
+                    onPressed: _busy
+                        ? null
+                        : () => setState(() {
+                              _registering = !_registering;
+                              _error = null;
+                            }),
+                    child: Text(_registering
+                        ? 'عندك حساب من قبل؟ سجّل الدخول'
+                        : 'أول مرة معانا؟ أنشئ حسابك'),
+                  ),
+                  if (_error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        _error!,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: Colors.red),
+                      ),
+                    ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'BARBERLY — تجربة أهدأ، دور أوضح، ووقت أحسن.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: _muted,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
+}
+
+class _LegacyAccountUpgradePage extends StatefulWidget {
+  const _LegacyAccountUpgradePage({required this.user, required this.role});
+  final User user;
+  final String role;
+
+  @override
+  State<_LegacyAccountUpgradePage> createState() =>
+      _LegacyAccountUpgradePageState();
+}
+
+class _LegacyAccountUpgradePageState extends State<_LegacyAccountUpgradePage> {
+  late final TextEditingController _name =
+      TextEditingController(text: widget.user.displayName ?? '');
+  late final TextEditingController _phone =
+      TextEditingController(text: widget.user.phoneNumber ?? '');
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  bool _busy = false;
+  bool _hidePassword = true;
+  String? _error;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _phone.dispose();
+    _email.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _upgrade() async {
+    final email = _email.text.trim().toLowerCase();
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
+      setState(() => _error = 'أدخل بريداً إلكترونياً صحيحاً.');
+      return;
+    }
+    if (_password.text.length < 6) {
+      setState(() => _error = 'كلمة المرور لازم تكون 6 أحرف على الأقل.');
+      return;
+    }
+    if (_name.text.trim().length < 2 || !_isValidAlgerianPhone(_phone.text)) {
+      setState(() => _error = 'تأكد من الاسم الكامل ورقم الهاتف.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final credential = EmailAuthProvider.credential(
+        email: email,
+        password: _password.text,
+      );
+      final linked = await widget.user.linkWithCredential(credential);
+      final user = linked.user ?? FirebaseAuth.instance.currentUser!;
+      await user.updateDisplayName(_name.text.trim());
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _pendingPhoneKey(email),
+        normalizeAlgerianPhone(_phone.text),
+      );
+      await user.sendEmailVerification();
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = _authMessage(e);
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 430),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const _BrandMark(),
+                    const SizedBox(height: 28),
+                    Text(
+                      'نحافظو على حسابك ونطوّروه',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.headlineSmall,
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'هذا الحساب أُنشئ بالطريقة القديمة. زيد بريدك وكلمة مرور، ونربطوه بحسابك الحالي بلا ما نبدلو بياناتك.',
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 20),
+                    TextField(
+                      controller: _name,
+                      decoration: const InputDecoration(
+                        labelText: 'الاسم واللقب',
+                        prefixIcon: Icon(Icons.person_outline),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _phone,
+                      keyboardType: TextInputType.phone,
+                      textDirection: TextDirection.ltr,
+                      decoration: const InputDecoration(
+                        labelText: 'رقم الهاتف للتواصل',
+                        prefixIcon: Icon(Icons.phone_outlined),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _email,
+                      keyboardType: TextInputType.emailAddress,
+                      autocorrect: false,
+                      textDirection: TextDirection.ltr,
+                      decoration: const InputDecoration(
+                        labelText: 'البريد الإلكتروني الجديد',
+                        prefixIcon: Icon(Icons.alternate_email_rounded),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _password,
+                      obscureText: _hidePassword,
+                      textDirection: TextDirection.ltr,
+                      decoration: InputDecoration(
+                        labelText: 'كلمة المرور',
+                        prefixIcon: const Icon(Icons.lock_outline_rounded),
+                        suffixIcon: IconButton(
+                          onPressed: () => setState(() => _hidePassword = !_hidePassword),
+                          icon: Icon(_hidePassword
+                              ? Icons.visibility_outlined
+                              : Icons.visibility_off_outlined),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    FilledButton(
+                      onPressed: _busy ? null : _upgrade,
+                      child: _busy
+                          ? const _ButtonLoader()
+                          : const Text('ربط الحساب وإرسال رابط التفعيل'),
+                    ),
+                    if (_error != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Text(
+                          _error!,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: Colors.red),
+                        ),
+                      ),
+                    const SizedBox(height: 14),
+                    TextButton(
+                      onPressed: _busy
+                          ? null
+                          : () => FirebaseAuth.instance.signOut(),
+                      child: const Text('تسجيل الخروج'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+bool _isValidAlgerianPhone(String value) {
+  if (value.trim().isEmpty) return false;
+  final normalized = normalizeAlgerianPhone(value);
+  return RegExp(r'^\+213[0-9]{9}$').hasMatch(normalized);
+}
+
+String _pendingPhoneKey(String email) =>
+    'barberly.pendingPhone.' + email.trim().toLowerCase();
+
+String _authMessage(Object error) {
+  if (error is FirebaseAuthException) {
+    switch (error.code) {
+      case 'invalid-email':
+        return 'البريد الإلكتروني غير صحيح.';
+      case 'email-already-in-use':
+        return 'هذا البريد مسجل من قبل. سجّل الدخول بدل إنشاء حساب جديد.';
+      case 'weak-password':
+        return 'اختار كلمة مرور أقوى، على الأقل 6 أحرف.';
+      case 'user-not-found':
+      case 'wrong-password':
+      case 'invalid-credential':
+        return 'البريد أو كلمة المرور غير صحيحة.';
+      case 'user-disabled':
+        return 'هذا الحساب موقوف. تواصل مع الدعم.';
+      case 'too-many-requests':
+        return 'محاولات كثيرة في وقت قصير. عاود بعد قليل.';
+      case 'network-request-failed':
+        return 'تحقق من اتصال الإنترنت وحاول من جديد.';
+      case 'credential-already-in-use':
+        return 'هذا البريد مرتبط بحساب آخر. سجّل بذلك الحساب أولاً.';
+      case 'provider-already-linked':
+        return 'البريد الإلكتروني مربوط بهذا الحساب من قبل.';
+      default:
+        return error.message ?? 'تعذر إكمال العملية. حاول مرة أخرى.';
+    }
+  }
+  return _friendlyError(error);
 }
 
 class _CustomerDashboard extends StatelessWidget {
@@ -768,12 +1353,12 @@ class _CustomerJoinPage extends StatelessWidget {
             const SizedBox(height: 28),
             const _BrandMark(),
             const SizedBox(height: 30),
-            Text('ابدأ رحلتك دون طوابير',
+            Text('خليك مرتاح… دورك علينا',
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.headlineSmall),
             const SizedBox(height: 10),
             const Text(
-                'لا يعرض BARBERLY المحلات للعامة. انضم فقط عبر رمز دعوة خاص تحصل عليه من حلاقك.',
+                'في BARBERLY ما كاينش بحث عشوائي عن المحلات. حلاقك يبعثلك دعوة خاصة، ومن خلالها تربط حسابك بيه بكل أمان.',
                 textAlign: TextAlign.center),
             const Spacer(),
             Card(
@@ -782,26 +1367,26 @@ class _CustomerJoinPage extends StatelessWidget {
               child: Column(children: [
                 const Icon(Icons.qr_code_2_rounded, size: 58, color: _gold),
                 const SizedBox(height: 12),
-                const Text('لديك دعوة من الحلاق؟',
+                const Text('حلاقك بعثلك دعوة؟',
                     style: TextStyle(
                         color: _ink,
                         fontWeight: FontWeight.w800,
                         fontSize: 17)),
                 const SizedBox(height: 8),
                 const Text(
-                    'امسح رمز الدعوة الذي يصدره محل الحلاقة لربط حسابك به.',
+                    'امسح الرمز اللي يعطيهولك حلاقك، ونربطولك حسابك بالمحل في لحظات.',
                     textAlign: TextAlign.center),
                 const SizedBox(height: 18),
                 FilledButton.icon(
                     onPressed: onScan,
                     icon: const Icon(Icons.qr_code_scanner_rounded),
-                    label: const Text('مسح رمز دعوة المحل')),
+                    label: const Text('اربط حسابك بالمحل')),
               ]),
             )),
             const Spacer(),
             Text(
-                'مسجّل باسم ' +
-                    (user.displayName ?? user.phoneNumber ?? 'زبون BARBERLY'),
+                'مرحبا بيك، ' +
+                    (user.displayName ?? 'زبون BARBERLY'),
                 textAlign: TextAlign.center,
                 style: const TextStyle(fontSize: 11, color: _muted)),
           ]),
@@ -1093,12 +1678,12 @@ class _CreateShopPageState extends State<_CreateShopPage> {
         body: ListView(padding: const EdgeInsets.all(22), children: [
           const _BrandMark(),
           const SizedBox(height: 28),
-          Text('أنشئ مساحة عملك',
+          Text('خلّي خدمتك تمشي بنظام',
               style: Theme.of(context).textTheme.headlineSmall,
               textAlign: TextAlign.center),
           const SizedBox(height: 8),
           const Text(
-              'أدخل معلومات المحل الأساسية. ستتمكن بعد ذلك من إصدار دعوات زبائنك وإدارة الطابور.',
+              'عرّفنا بمحلّك، ومن بعد تقدر تبعث دعوات خاصة لزبائنك وتسيّر الطابور بكل سهولة.',
               textAlign: TextAlign.center),
           const SizedBox(height: 24),
           TextField(
