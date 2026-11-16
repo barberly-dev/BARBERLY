@@ -13,9 +13,17 @@ void main() {
     expect(normalizeAlgerianPhone('00213-551-234-567'), '+213551234567');
   });
 
-  testWidgets('customer app shows real Firebase setup state when config is absent', (tester) async {
-    await tester.pumpWidget(BarberlyCustomerApp(firebaseReady: false, scanInvitation: (_) async => null));
-    expect(find.text('BARBERLY'), findsOneWidget);
-    expect(find.text('إعداد الاتصال الآمن'), findsOneWidget);
-  });
+  testWidgets(
+    'customer app shows real Firebase setup state when config is absent',
+    (tester) async {
+      await tester.pumpWidget(
+        BarberlyCustomerApp(
+          firebaseReady: false,
+          scanInvitation: (_) async => null,
+        ),
+      );
+      expect(find.text('BARBERLY'), findsOneWidget);
+      expect(find.text('إعداد الاتصال الآمن'), findsOneWidget);
+    },
+  );
 }
