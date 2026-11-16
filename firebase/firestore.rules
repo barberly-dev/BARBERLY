@@ -30,7 +30,7 @@ service cloud.firestore {
         && request.resource.data.displayName is string
         && request.resource.data.displayName.size() >= 2
         && request.resource.data.phoneNumber is string
-        && request.resource.data.phoneNumber.size() == 13
+        && request.resource.data.phoneNumber.matches('^[+]213[0-9]{9}
         && request.resource.data.keys().hasOnly(['uid', 'displayName', 'email', 'phoneNumber', 'role', 'createdAt', 'updatedAt']);
       allow update: if self(uid)
         && request.resource.data.email == request.auth.token.email
@@ -38,6 +38,109 @@ service cloud.firestore {
         && request.resource.data.displayName.size() >= 2
         && request.resource.data.phoneNumber is string
         && request.resource.data.phoneNumber.size() == 13
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'email', 'phoneNumber', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /shops/{shopId} {
+      allow get: if isMember(shopId);
+      allow list: if false;
+      allow create, update, delete: if false;
+
+      match /members/{memberId} {
+        allow get: if self(memberId) || isStaff(shopId);
+        allow list: if isStaff(shopId);
+        allow create, update, delete: if false;
+      }
+
+      match /invitations/{invitationId} {
+        allow read, write: if false;
+      }
+
+      match /meta/{metaId} {
+        allow get: if isMember(shopId);
+        allow list, write: if false;
+      }
+
+      match /reservations/{reservationId} {
+        allow get: if isStaff(shopId) ||
+          (signedIn() && resource.data.customerId == request.auth.uid);
+        allow list: if isStaff(shopId);
+        allow create, update, delete: if false;
+      }
+    }
+
+    match /activeReservations/{uid} {
+      allow get: if self(uid) ||
+        (signedIn() && resource.data.shopId is string && isStaff(resource.data.shopId));
+      allow list, create, update, delete: if false;
+    }
+
+    match /invitations/{invitationId} {
+      allow read, write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+)
+        && request.resource.data.keys().hasOnly(['uid', 'displayName', 'email', 'phoneNumber', 'role', 'createdAt', 'updatedAt']);
+      allow update: if self(uid)
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() >= 2
+        && request.resource.data.phoneNumber is string
+        && request.resource.data.phoneNumber.matches('^[+]213[0-9]{9}
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'email', 'phoneNumber', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /shops/{shopId} {
+      allow get: if isMember(shopId);
+      allow list: if false;
+      allow create, update, delete: if false;
+
+      match /members/{memberId} {
+        allow get: if self(memberId) || isStaff(shopId);
+        allow list: if isStaff(shopId);
+        allow create, update, delete: if false;
+      }
+
+      match /invitations/{invitationId} {
+        allow read, write: if false;
+      }
+
+      match /meta/{metaId} {
+        allow get: if isMember(shopId);
+        allow list, write: if false;
+      }
+
+      match /reservations/{reservationId} {
+        allow get: if isStaff(shopId) ||
+          (signedIn() && resource.data.customerId == request.auth.uid);
+        allow list: if isStaff(shopId);
+        allow create, update, delete: if false;
+      }
+    }
+
+    match /activeReservations/{uid} {
+      allow get: if self(uid) ||
+        (signedIn() && resource.data.shopId is string && isStaff(resource.data.shopId));
+      allow list, create, update, delete: if false;
+    }
+
+    match /invitations/{invitationId} {
+      allow read, write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'email', 'phoneNumber', 'updatedAt']);
       allow delete: if false;
     }
