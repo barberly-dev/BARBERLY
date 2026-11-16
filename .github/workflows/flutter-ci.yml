@@ -33,6 +33,8 @@ jobs:
   customer:
     name: Customer release checks and split APKs
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     defaults:
       run:
         working-directory: apps/customer
@@ -86,6 +88,18 @@ jobs:
           path: apps/customer/build/app/outputs/flutter-apk/app-*-release.apk
           if-no-files-found: error
           retention-days: 14
+      - name: Commit shared Dart formatting
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          if git diff --quiet -- packages/barberly_core/lib/barberly_core.dart; then
+            echo "Shared Dart source is already formatted."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add packages/barberly_core/lib/barberly_core.dart
+          git commit -m "style: format shared Dart source"
+          git push origin HEAD:main
 
   barber:
     name: Barber release checks and split APKs
