@@ -2338,7 +2338,7 @@ String _friendlyError(Object error) {
       case 'unauthenticated':
         return 'انتهت جلسة الدخول. أعد تسجيل الدخول.';
       case 'permission-denied':
-        return 'ليست لديك صلاحية لتنفيذ هذه العملية.';
+        return error.message ?? 'ما عندكش صلاحية لتنفيذ هاذ العملية.';
       case 'failed-precondition':
         return error.message ?? 'لا يمكن تنفيذ العملية في الحالة الحالية.';
       case 'resource-exhausted':
