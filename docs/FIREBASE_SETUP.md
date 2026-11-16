@@ -49,16 +49,11 @@ Create the keystore (choose a strong password and keep a secure offline backup):
 
     keytool -genkeypair -v -keystore barberly-upload-key.jks -keyalg RSA -keysize 2048 -validity 10000 -alias barberly
 
-Read its certificate fingerprints:
+Read its certificate fingerprints only when you need them for a separate Android/Firebase integration:
 
     keytool -list -v -keystore barberly-upload-key.jks -alias barberly
 
-Add the displayed **SHA-1** and **SHA-256** fingerprints to BOTH Firebase Android app registrations:
-
-- Customer: `com.barberly.barberly_customer`
-- Barber: `com.barberly.barberly_barber`
-
-Then encode the keystore as one base64 line. On Windows PowerShell:
+Email/password authentication does not require adding SHA-1 or SHA-256 fingerprints to Firebase. Then encode the keystore as one base64 line. On Windows PowerShell:
 
     [Convert]::ToBase64String([IO.File]::ReadAllBytes("barberly-upload-key.jks"))
 
