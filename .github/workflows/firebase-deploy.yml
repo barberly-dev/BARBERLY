@@ -1,4 +1,4 @@
-name: Deploy Firebase Backend
+name: Deploy Firebase Firestore Rules (Spark)
 
 on:
   workflow_dispatch:
@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   deploy:
-    name: Test and deploy Firestore rules and Cloud Functions
+    name: Test backend and deploy Firestore rules
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -52,5 +52,5 @@ jobs:
           create_credentials_file: true
           export_environment_variables: true
 
-      - name: Deploy Firestore rules and Cloud Functions
-        run: firebase deploy --only firestore:rules,functions --project barberly-1f089 --non-interactive
+      - name: Deploy Firestore rules only (Spark-compatible)
+        run: firebase deploy --only firestore:rules --project barberly-1f089 --non-interactive
