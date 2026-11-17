@@ -29,10 +29,18 @@ class _CustomerScannerPageState extends State<CustomerScannerPage> {
       final raw = barcode.rawValue;
       if (raw == null || raw.isEmpty) continue;
       final uri = Uri.tryParse(raw);
-      final token = uri?.queryParameters['token'] ?? raw;
-      if (token.isEmpty || token.length < 20) continue;
+      final shopId = uri?.queryParameters['shopId'];
+      final token = uri?.queryParameters['token'];
+      if (uri?.scheme != 'barberly' ||
+          uri?.host != 'join' ||
+          shopId == null ||
+          shopId.isEmpty ||
+          token == null ||
+          token.length < 30) {
+        continue;
+      }
       _handled = true;
-      Navigator.of(context).pop(token);
+      Navigator.of(context).pop('$shopId|$token');
       return;
     }
   }
