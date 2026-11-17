@@ -25,21 +25,15 @@ Open BARBERLY > Settings > Secrets and variables > Actions > Variables and add:
 
 These are client configuration identifiers, not service-account credentials. Restrict the API key in Google Cloud where applicable. The workflow injects them at build time. When app IDs are missing, the APK intentionally displays a setup notice rather than fake login controls.
 
-## 3. Email verification, Firestore rules and Cloud Functions
+## 3. Email verification and Spark-compatible Firestore backend
 
-The app calls `sendEmailVerification()` after registration and offers a resend action. A user must open the link in their email app and return to BARBERLY to refresh the verification state. Both Firestore rules and callable backend operations reject accounts whose Firebase `email_verified` claim is not true. The profile stores a normalized Algerian phone number for private contact only.
+BARBERLY production currently targets the Firebase Spark plan and does not deploy Cloud Functions. The two Android apps use Firebase Authentication (Email/Password with email verification) and Cloud Firestore transactions directly. Shop creation, private one-time invitations, customer reservations, walk-in entries, queue transitions, and shop open/closed status are guarded by `firebase/firestore.rules`.
 
-To activate the updated security policy and backend guard, deploy the rules and functions only after explicitly reviewing and approving the deployment:
+The app does not use Phone Auth or SMS. The phone number is required profile/contact information only. Users must verify their email before profile, shop, invitation, or queue operations are allowed.
 
-Run these commands from a trusted machine with Firebase CLI access:
+The production deployment workflow is manual and deploys **Firestore rules only**. It first runs the emulator security tests and TypeScript checks, then deploys rules with the existing GitHub Actions service-account secret. It does not deploy Cloud Functions, enable paid Google APIs, link a billing account, create a Release, or create a Tag.
 
-    firebase login
-    firebase use barberly-1f089
-    npm --prefix functions install
-    npm --prefix functions run build
-    firebase deploy --only firestore:rules,functions
-
-Cloud Functions deployment may require the Firebase project to be on the Blaze billing plan. Review the current pricing and set budget alerts before enabling billing. No service deployment or billing-plan change is performed by this repository commit.
+Cloud Functions source under `functions/` is retained for local emulator tests and future optional server-side work. It is not called by the production Android apps. Firebase documents that deploying Cloud Functions requires the Blaze plan and a billing account; do not upgrade the project unless the owner explicitly changes the no-billing requirement.
 
 ## 4. Stable Android release signing
 
