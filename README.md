@@ -6,7 +6,7 @@ Arabic-first queue and appointment management for barbershops.
 
 - Customer Android app: email/password sign-in with verified email, private QR invitation, reservation creation, live reservation status and cancellation.
 - Barber Android app: shop creation, live queue management, walk-in entry, one-time customer invitation QR, and shop open/closed control.
-- Trusted backend: Firebase Authentication, Cloud Firestore, and callable Cloud Functions.
+- Backend: Firebase Authentication and Cloud Firestore with Spark-compatible client transactions and strict Firestore Security Rules.
 
 There is no public shop directory or map. A customer can join only with a time-limited, single-use invitation issued by the barber.
 
