@@ -1,0 +1,371 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+
+/// Spark-compatible client operations. Every write is guarded by Firestore
+/// security rules and grouped into transactions where queue state changes.
+class SparkBackend {
+  static FirebaseFirestore get _db => FirebaseFirestore.instance;
+
+  static Future<void> createShop({
+    required String uid,
+    required String name,
+    required String city,
+    required String phone,
+  }) async {
+    final profileRef = _db.collection('profiles').doc(uid);
+    final shopRef = _db.collection('shops').doc();
+    final memberRef = shopRef.collection('members').doc(uid);
+    final queueRef = shopRef.collection('meta').doc('queue');
+
+    await _db.runTransaction((tx) async {
+      final profile = await tx.get(profileRef);
+      final data = profile.data();
+      if (!profile.exists || data?['role'] != 'barber') {
+        throw StateError('أنشئ حساب الحلاق أولاً.');
+      }
+      if ((data?['shopId'] as String?)?.isNotEmpty == true) {
+        throw StateError('هذا الحساب مرتبط بمحل بالفعل.');
+      }
+      tx.set(shopRef, {
+        'ownerId': uid,
+        'name': name.trim(),
+        'city': city.trim(),
+        'phone': phone.trim(),
+        'status': 'open',
+        'queueCapacity': 25,
+        'averageServiceMinutes': 20,
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+      tx.set(memberRef, {
+        'uid': uid,
+        'role': 'owner',
+        'displayName': data?['displayName'] ?? '',
+        'joinedAt': FieldValue.serverTimestamp(),
+      });
+      tx.set(queueRef, {
+        'sequence': 0,
+        'activeCount': 0,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+      tx.update(profileRef, {
+        'shopId': shopRef.id,
+        'shopName': name.trim(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    });
+  }
+
+  static Future<Map<String, dynamic>> createInvitation({
+    required String uid,
+    required String shopId,
+    required String shopName,
+  }) async {
+    final random = Random.secure();
+    final token = base64UrlEncode(
+      List<int>.generate(32, (_) => random.nextInt(256)),
+    ).replaceAll('=', '');
+    final expiresAt = Timestamp.fromDate(
+      DateTime.now().toUtc().add(const Duration(minutes: 15)),
+    );
+    await _db
+        .collection('shops')
+        .doc(shopId)
+        .collection('invitations')
+        .doc(token)
+        .set({
+      'shopId': shopId,
+      'createdBy': uid,
+      'createdAt': FieldValue.serverTimestamp(),
+      'expiresAt': expiresAt,
+      'used': false,
+    });
+    return {
+      'token': token,
+      'expiresAtMillis': expiresAt.millisecondsSinceEpoch,
+      'shopName': shopName,
+    };
+  }
+
+  static Future<void> joinShop({
+    required String uid,
+    required String shopId,
+    required String token,
+  }) async {
+    final profileRef = _db.collection('profiles').doc(uid);
+    final shopRef = _db.collection('shops').doc(shopId);
+    final invitationRef =
+        shopRef.collection('invitations').doc(token);
+    final memberRef = shopRef.collection('members').doc(uid);
+
+    await _db.runTransaction((tx) async {
+      final profile = await tx.get(profileRef);
+      final invitation = await tx.get(invitationRef);
+      final shop = await tx.get(shopRef);
+      if (!profile.exists || profile.data()?['role'] != 'customer') {
+        throw StateError('يجب استخدام حساب زبون للانضمام.');
+      }
+      if ((profile.data()?['shopId'] as String?)?.isNotEmpty == true) {
+        throw StateError('حسابك مرتبط بمحل بالفعل.');
+      }
+      if (!invitation.exists || !shop.exists) {
+        throw StateError('رمز الدعوة غير صالح.');
+      }
+      final invite = invitation.data()!;
+      final expiry = invite['expiresAt'];
+      if (invite['used'] == true ||
+          expiry is! Timestamp ||
+          expiry.millisecondsSinceEpoch <=
+              DateTime.now().millisecondsSinceEpoch) {
+        throw StateError('انتهت صلاحية رمز الدعوة أو تم استعماله.');
+      }
+      tx.set(memberRef, {
+        'uid': uid,
+        'role': 'customer',
+        'displayName': profile.data()?['displayName'] ?? '',
+        'invitationId': token,
+        'joinedAt': FieldValue.serverTimestamp(),
+      });
+      tx.update(invitationRef, {
+        'used': true,
+        'usedBy': uid,
+        'usedAt': FieldValue.serverTimestamp(),
+      });
+      tx.update(profileRef, {
+        'shopId': shopId,
+        'shopName': shop.data()?['name'] ?? '',
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    });
+  }
+
+  static Future<Map<String, dynamic>> createReservation({
+    required String uid,
+    required String shopId,
+  }) async {
+    final profileRef = _db.collection('profiles').doc(uid);
+    final shopRef = _db.collection('shops').doc(shopId);
+    final memberRef = shopRef.collection('members').doc(uid);
+    final activeRef = _db.collection('activeReservations').doc(uid);
+    final metaRef = shopRef.collection('meta').doc('queue');
+    final reservationRef = shopRef.collection('reservations').doc();
+    var queueNumber = 0;
+    var waitMinutes = 0;
+
+    await _db.runTransaction((tx) async {
+      final profile = await tx.get(profileRef);
+      final member = await tx.get(memberRef);
+      final shop = await tx.get(shopRef);
+      final active = await tx.get(activeRef);
+      final meta = await tx.get(metaRef);
+      if (!profile.exists ||
+          profile.data()?['role'] != 'customer' ||
+          !member.exists ||
+          member.data()?['role'] != 'customer') {
+        throw StateError('اربط حسابك بالمحل بدعوة صالحة أولاً.');
+      }
+      if (!shop.exists || shop.data()?['status'] != 'open') {
+        throw StateError('المحل مغلق ولا يستقبل الحجوزات حالياً.');
+      }
+      if (active.exists) {
+        throw StateError('لديك حجز نشط بالفعل.');
+      }
+      final state = meta.data() ?? <String, dynamic>{};
+      final activeCount = (state['activeCount'] as num?)?.toInt() ?? 0;
+      final capacity =
+          (shop.data()?['queueCapacity'] as num?)?.toInt() ?? 25;
+      if (activeCount >= capacity) {
+        throw StateError('اكتملت سعة الطابور حالياً.');
+      }
+      queueNumber = ((state['sequence'] as num?)?.toInt() ?? 0) + 1;
+      waitMinutes = activeCount *
+          ((shop.data()?['averageServiceMinutes'] as num?)?.toInt() ?? 20);
+      tx.set(reservationRef, {
+        'shopId': shopId,
+        'customerId': uid,
+        'customerName': profile.data()?['displayName'] ?? '',
+        'customerPhone': profile.data()?['phoneNumber'] ?? '',
+        'queueNumber': queueNumber,
+        'status': 'waiting',
+        'source': 'remote',
+        'estimatedWaitMinutes': waitMinutes,
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+      tx.set(activeRef, {
+        'shopId': shopId,
+        'reservationId': reservationRef.id,
+        'customerId': uid,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      tx.update(metaRef, {
+        'sequence': queueNumber,
+        'activeCount': activeCount + 1,
+        'lastReservationId': reservationRef.id,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    });
+    return {
+      'reservationId': reservationRef.id,
+      'queueNumber': queueNumber,
+      'estimatedWaitMinutes': waitMinutes,
+    };
+  }
+
+  static Future<void> createWalkInReservation({
+    required String uid,
+    required String shopId,
+    required String customerName,
+    required String customerPhone,
+  }) async {
+    final shopRef = _db.collection('shops').doc(shopId);
+    final memberRef = shopRef.collection('members').doc(uid);
+    final metaRef = shopRef.collection('meta').doc('queue');
+    final reservationRef = shopRef.collection('reservations').doc();
+
+    await _db.runTransaction((tx) async {
+      final member = await tx.get(memberRef);
+      final shop = await tx.get(shopRef);
+      final meta = await tx.get(metaRef);
+      if (!member.exists ||
+          !['owner', 'staff'].contains(member.data()?['role'])) {
+        throw StateError('هذه العملية متاحة لطاقم المحل فقط.');
+      }
+      if (!shop.exists || shop.data()?['status'] != 'open') {
+        throw StateError('افتح المحل قبل إضافة زبون للطابور.');
+      }
+      final state = meta.data() ?? <String, dynamic>{};
+      final activeCount = (state['activeCount'] as num?)?.toInt() ?? 0;
+      final capacity =
+          (shop.data()?['queueCapacity'] as num?)?.toInt() ?? 25;
+      if (activeCount >= capacity) {
+        throw StateError('وصل الطابور إلى الحد الأقصى.');
+      }
+      final queueNumber = ((state['sequence'] as num?)?.toInt() ?? 0) + 1;
+      tx.set(reservationRef, {
+        'shopId': shopId,
+        'customerId': null,
+        'customerName': customerName.trim(),
+        'customerPhone': customerPhone.trim(),
+        'queueNumber': queueNumber,
+        'status': 'waiting',
+        'source': 'walk_in',
+        'estimatedWaitMinutes': activeCount *
+            ((shop.data()?['averageServiceMinutes'] as num?)?.toInt() ?? 20),
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+      tx.update(metaRef, {
+        'sequence': queueNumber,
+        'activeCount': activeCount + 1,
+        'lastReservationId': reservationRef.id,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    });
+  }
+
+  static bool _canTransition(String current, String next) {
+    const allowed = {
+      'waiting': ['called', 'cancelled', 'skipped'],
+      'called': ['serving', 'cancelled', 'skipped'],
+      'serving': ['completed'],
+    };
+    return allowed[current]?.contains(next) ?? false;
+  }
+
+  static Future<void> transitionReservation({
+    required String uid,
+    required String shopId,
+    required String reservationId,
+    required String nextStatus,
+  }) async {
+    final shopRef = _db.collection('shops').doc(shopId);
+    final reservationRef =
+        shopRef.collection('reservations').doc(reservationId);
+    final memberRef = shopRef.collection('members').doc(uid);
+    final metaRef = shopRef.collection('meta').doc('queue');
+
+    await _db.runTransaction((tx) async {
+      final reservation = await tx.get(reservationRef);
+      if (!reservation.exists) throw StateError('الحجز غير موجود.');
+      final data = reservation.data()!;
+      final customerCancel = data['customerId'] == uid &&
+          nextStatus == 'cancelled';
+      DocumentSnapshot<Map<String, dynamic>>? member;
+      if (!customerCancel) member = await tx.get(memberRef);
+      final currentStatus = data['status'] as String? ?? '';
+      if (customerCancel) {
+        if (currentStatus != 'waiting' && currentStatus != 'called') {
+          throw StateError('لا يمكن إلغاء الدور بعد بدء الخدمة.');
+        }
+      } else {
+        if (member == null ||
+            !member.exists ||
+            !['owner', 'staff'].contains(member.data()?['role'])) {
+          throw StateError('ليست لديك صلاحية لتغيير هذا الدور.');
+        }
+        if (!_canTransition(currentStatus, nextStatus)) {
+          throw StateError('انتقال الحالة غير مسموح.');
+        }
+      }
+      final terminal =
+          ['completed', 'cancelled', 'skipped'].contains(nextStatus);
+      final meta = terminal ? await tx.get(metaRef) : null;
+      final customerId = data['customerId'] as String?;
+      final activeRef = customerId == null
+          ? null
+          : _db.collection('activeReservations').doc(customerId);
+      final active = terminal && activeRef != null
+          ? await tx.get(activeRef)
+          : null;
+      tx.update(reservationRef, {
+        'status': nextStatus,
+        'updatedAt': FieldValue.serverTimestamp(),
+        'updatedBy': uid,
+        if (nextStatus == 'called') 'calledAt': FieldValue.serverTimestamp(),
+        if (nextStatus == 'serving') 'startedAt': FieldValue.serverTimestamp(),
+        if (nextStatus == 'completed')
+          'completedAt': FieldValue.serverTimestamp(),
+      });
+      if (terminal) {
+        if (activeRef != null &&
+            active?.exists == true &&
+            active?.data()?['reservationId'] == reservationId) {
+          tx.delete(activeRef);
+        }
+        final count = (meta?.data()?['activeCount'] as num?)?.toInt() ?? 0;
+        tx.update(metaRef, {
+          'activeCount': max(0, count - 1),
+          'lastTransitionReservationId': reservationId,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      }
+    });
+  }
+
+  static Future<void> setShopStatus({
+    required String uid,
+    required String shopId,
+    required String status,
+  }) async {
+    final shopRef = _db.collection('shops').doc(shopId);
+    final memberRef = shopRef.collection('members').doc(uid);
+    await _db.runTransaction((tx) async {
+      final member = await tx.get(memberRef);
+      final shop = await tx.get(shopRef);
+      if (!member.exists ||
+          !['owner', 'staff'].contains(member.data()?['role'])) {
+        throw StateError('هذه العملية متاحة لطاقم المحل فقط.');
+      }
+      if (!shop.exists) throw StateError('المحل غير موجود.');
+      tx.update(shopRef, {
+        'status': status,
+        'updatedAt': FieldValue.serverTimestamp(),
+        'updatedBy': uid,
+      });
+    });
+  }
+}
