@@ -313,5 +313,6 @@ test('private invitation can be redeemed once and then reserve/cancel atomically
       updatedAt: serverTimestamp(),
     });
   }));
-  await assertFails(getDoc(activeRef));
+  const activeAfterCancel = await getDoc(activeRef);
+  assert.equal(activeAfterCancel.exists(), false);
 });
