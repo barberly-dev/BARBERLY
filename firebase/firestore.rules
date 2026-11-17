@@ -9,77 +9,284 @@ service cloud.firestore {
       return signedIn() && request.auth.uid == uid;
     }
 
+    function profilePath(uid) {
+      return /databases/$(database)/documents/profiles/$(uid);
+    }
+
+    function shopPath(shopId) {
+      return /databases/$(database)/documents/shops/$(shopId);
+    }
+
+    function memberPath(shopId, uid) {
+      return /databases/$(database)/documents/shops/$(shopId)/members/$(uid);
+    }
+
+    function invitationPath(shopId, token) {
+      return /databases/$(database)/documents/shops/$(shopId)/invitations/$(token);
+    }
+
+    function reservationPath(shopId, reservationId) {
+      return /databases/$(database)/documents/shops/$(shopId)/reservations/$(reservationId);
+    }
+
+    function metaPath(shopId) {
+      return /databases/$(database)/documents/shops/$(shopId)/meta/queue;
+    }
+
+    function activePath(uid) {
+      return /databases/$(database)/documents/activeReservations/$(uid);
+    }
+
     function isMember(shopId) {
-      return signedIn() &&
-        exists(/databases/$(database)/documents/shops/$(shopId)/members/$(request.auth.uid));
+      return signedIn() && exists(memberPath(shopId, request.auth.uid));
     }
 
     function isStaff(shopId) {
       return isMember(shopId) &&
-        get(/databases/$(database)/documents/shops/$(shopId)/members/$(request.auth.uid)).data.role in ['owner', 'staff'];
+        get(memberPath(shopId, request.auth.uid)).data.role in ['owner', 'staff'];
     }
 
-    match /profiles/{uid} {
-      allow get: if self(uid);
-      allow list: if false;
-      allow create: if self(uid)
-        && request.resource.data.uid == uid
-        && request.resource.data.role in ['customer', 'barber']
+    function validProfile(uid) {
+      return request.resource.data.uid == uid
         && request.resource.data.email is string
         && request.resource.data.email == request.auth.token.email
         && request.resource.data.displayName is string
         && request.resource.data.displayName.size() >= 2
         && request.resource.data.phoneNumber is string
         && request.resource.data.phoneNumber.size() == 13
-        && request.resource.data.phoneNumber.matches('^[+]213[0-9]{9}')
-        && request.resource.data.keys().hasOnly(['uid', 'displayName', 'email', 'phoneNumber', 'role', 'createdAt', 'updatedAt']);
+        && request.resource.data.phoneNumber.matches('^\\+213[0-9]{9}$')
+        && request.resource.data.role in ['customer', 'barber'];
+    }
+
+    function validShopLink(uid) {
+      let shopId = request.resource.data.shopId;
+      let member = getAfter(memberPath(shopId, uid)).data;
+      return shopId is string
+        && member.uid == uid
+        && (
+          (request.resource.data.role == 'barber'
+            && member.role == 'owner'
+            && getAfter(shopPath(shopId)).data.ownerId == uid)
+          ||
+          (request.resource.data.role == 'customer'
+            && member.role == 'customer'
+            && member.invitationId is string
+            && getAfter(invitationPath(shopId, member.invitationId)).data.used == true
+            && getAfter(invitationPath(shopId, member.invitationId)).data.usedBy == uid)
+        );
+    }
+
+    function validQueueIncrement(shopId) {
+      let reservationId = request.resource.data.lastReservationId;
+      let reservation = getAfter(reservationPath(shopId, reservationId)).data;
+      return reservationId is string
+        && reservation.shopId == shopId
+        && reservation.status == 'waiting'
+        && reservation.queueNumber == request.resource.data.sequence
+        && request.resource.data.sequence == resource.data.sequence + 1
+        && request.resource.data.activeCount == resource.data.activeCount + 1;
+    }
+
+    function validQueueDecrement(shopId) {
+      let reservationId = request.resource.data.lastTransitionReservationId;
+      let before = get(reservationPath(shopId, reservationId)).data;
+      let after = getAfter(reservationPath(shopId, reservationId)).data;
+      return reservationId is string
+        && before.status in ['waiting', 'called', 'serving']
+        && after.status in ['completed', 'cancelled', 'skipped']
+        && request.resource.data.sequence == resource.data.sequence
+        && request.resource.data.activeCount == resource.data.activeCount - 1;
+    }
+
+    function validTransition(current, next) {
+      return (current == 'waiting' && next in ['called', 'cancelled', 'skipped'])
+        || (current == 'called' && next in ['serving', 'cancelled', 'skipped'])
+        || (current == 'serving' && next == 'completed');
+    }
+
+    match /profiles/{uid} {
+      allow get: if self(uid);
+      allow list: if false;
+      allow create: if self(uid)
+        && validProfile(uid)
+        && request.resource.data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'phoneNumber', 'role', 'createdAt', 'updatedAt'
+        ]);
       allow update: if self(uid)
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.role == resource.data.role
         && request.resource.data.email == request.auth.token.email
         && request.resource.data.displayName is string
         && request.resource.data.displayName.size() >= 2
         && request.resource.data.phoneNumber is string
         && request.resource.data.phoneNumber.size() == 13
-        && request.resource.data.phoneNumber.matches('^[+]213[0-9]{9}')
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'email', 'phoneNumber', 'updatedAt']);
+        && request.resource.data.phoneNumber.matches('^\\+213[0-9]{9}$')
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'displayName', 'email', 'phoneNumber', 'updatedAt', 'shopId', 'shopName'
+        ])
+        && (
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['shopId', 'shopName'])
+          || validShopLink(uid)
+        );
       allow delete: if false;
     }
 
     match /shops/{shopId} {
       allow get: if isMember(shopId);
       allow list: if false;
-      allow create, update, delete: if false;
+      allow create: if signedIn()
+        && get(profilePath(request.auth.uid)).data.role == 'barber'
+        && !('shopId' in get(profilePath(request.auth.uid)).data)
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.status == 'open'
+        && request.resource.data.name is string
+        && request.resource.data.city is string
+        && getAfter(memberPath(shopId, request.auth.uid)).data.role == 'owner'
+        && getAfter(profilePath(request.auth.uid)).data.shopId == shopId
+        && getAfter(metaPath(shopId)).data.sequence == 0
+        && getAfter(metaPath(shopId)).data.activeCount == 0;
+      allow update: if isStaff(shopId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'updatedAt', 'updatedBy'
+        ])
+        && request.resource.data.status in ['open', 'closed']
+        && request.resource.data.updatedBy == request.auth.uid;
+      allow delete: if false;
 
       match /members/{memberId} {
         allow get: if self(memberId) || isStaff(shopId);
         allow list: if isStaff(shopId);
-        allow create, update, delete: if false;
+        allow create: if self(memberId)
+          && request.resource.data.uid == memberId
+          && (
+            (request.resource.data.role == 'owner'
+              && getAfter(shopPath(shopId)).data.ownerId == memberId
+              && getAfter(profilePath(memberId)).data.shopId == shopId)
+            ||
+            (request.resource.data.role == 'customer'
+              && request.resource.data.invitationId is string
+              && getAfter(profilePath(memberId)).data.role == 'customer'
+              && getAfter(profilePath(memberId)).data.shopId == shopId
+              && getAfter(invitationPath(shopId, request.resource.data.invitationId)).data.used == true
+              && getAfter(invitationPath(shopId, request.resource.data.invitationId)).data.usedBy == memberId)
+          );
+        allow update, delete: if false;
       }
 
-      match /invitations/{invitationId} {
-        allow read, write: if false;
+      match /invitations/{token} {
+        allow get: if signedIn()
+          && get(profilePath(request.auth.uid)).data.role == 'customer'
+          && !('shopId' in get(profilePath(request.auth.uid)).data)
+          && resource.data.used == false
+          && resource.data.expiresAt > request.time;
+        allow list: if false;
+        allow create: if isStaff(shopId)
+          && request.resource.data.shopId == shopId
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.used == false
+          && request.resource.data.expiresAt > request.time
+          && request.resource.data.expiresAt <= request.time + duration.value(15, 'm')
+          && request.resource.data.keys().hasOnly([
+            'shopId', 'createdBy', 'createdAt', 'expiresAt', 'used'
+          ]);
+        allow update: if signedIn()
+          && resource.data.used == false
+          && resource.data.expiresAt > request.time
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'used', 'usedBy', 'usedAt'
+          ])
+          && request.resource.data.used == true
+          && request.resource.data.usedBy == request.auth.uid
+          && request.resource.data.usedAt == request.time
+          && getAfter(memberPath(shopId, request.auth.uid)).data.invitationId == token
+          && getAfter(profilePath(request.auth.uid)).data.shopId == shopId;
+        allow delete: if false;
       }
 
       match /meta/{metaId} {
-        allow get: if isMember(shopId);
-        allow list, write: if false;
+        allow get: if isMember(shopId) && metaId == 'queue';
+        allow list: if false;
+        allow create: if signedIn()
+          && metaId == 'queue'
+          && getAfter(shopPath(shopId)).data.ownerId == request.auth.uid
+          && request.resource.data.sequence == 0
+          && request.resource.data.activeCount == 0;
+        allow update: if isStaff(shopId)
+          && metaId == 'queue'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'sequence', 'activeCount', 'lastReservationId',
+            'lastTransitionReservationId', 'updatedAt'
+          ])
+          && (validQueueIncrement(shopId) || validQueueDecrement(shopId));
+        allow delete: if false;
       }
 
       match /reservations/{reservationId} {
-        allow get: if isStaff(shopId) ||
-          (signedIn() && resource.data.customerId == request.auth.uid);
+        allow get: if isStaff(shopId)
+          || (signedIn() && resource.data.customerId == request.auth.uid);
         allow list: if isStaff(shopId);
-        allow create, update, delete: if false;
+        allow create: if signedIn()
+          && request.resource.data.shopId == shopId
+          && request.resource.data.status == 'waiting'
+          && request.resource.data.queueNumber is int
+          && request.resource.data.queueNumber == get(metaPath(shopId)).data.sequence + 1
+          && getAfter(metaPath(shopId)).data.sequence == request.resource.data.queueNumber
+          && getAfter(metaPath(shopId)).data.lastReservationId == reservationId
+          && getAfter(metaPath(shopId)).data.activeCount == get(metaPath(shopId)).data.activeCount + 1
+          && get(shopPath(shopId)).data.status == 'open'
+          && (
+            (request.resource.data.source == 'remote'
+              && request.resource.data.customerId == request.auth.uid
+              && get(profilePath(request.auth.uid)).data.role == 'customer'
+              && get(memberPath(shopId, request.auth.uid)).data.role == 'customer'
+              && !exists(activePath(request.auth.uid))
+              && getAfter(activePath(request.auth.uid)).data.reservationId == reservationId)
+            ||
+            (request.resource.data.source == 'walk_in'
+              && request.resource.data.customerId == null
+              && isStaff(shopId))
+          );
+        allow update: if signedIn()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'updatedAt', 'updatedBy', 'calledAt', 'startedAt', 'completedAt'
+          ])
+          && request.resource.data.updatedBy == request.auth.uid
+          && validTransition(resource.data.status, request.resource.data.status)
+          && (
+            (resource.data.customerId == request.auth.uid
+              && request.resource.data.status == 'cancelled'
+              && resource.data.status in ['waiting', 'called'])
+            || isStaff(shopId)
+          )
+          && (
+            request.resource.data.status in ['completed', 'cancelled', 'skipped']
+              ? getAfter(metaPath(shopId)).data.lastTransitionReservationId == reservationId
+                && getAfter(metaPath(shopId)).data.activeCount == get(metaPath(shopId)).data.activeCount - 1
+              : getAfter(metaPath(shopId)).data.activeCount == get(metaPath(shopId)).data.activeCount
+          );
+        allow delete: if false;
       }
     }
 
     match /activeReservations/{uid} {
-      allow get: if self(uid) ||
-        (signedIn() && resource.data.shopId is string && isStaff(resource.data.shopId));
-      allow list, create, update, delete: if false;
-    }
-
-    match /invitations/{invitationId} {
-      allow read, write: if false;
+      allow get: if self(uid)
+        || (signedIn() && resource.data.shopId is string && isStaff(resource.data.shopId));
+      allow list: if false;
+      allow create: if self(uid)
+        && request.resource.data.customerId == uid
+        && getAfter(reservationPath(request.resource.data.shopId, request.resource.data.reservationId)).data.customerId == uid
+        && getAfter(reservationPath(request.resource.data.shopId, request.resource.data.reservationId)).data.status == 'waiting';
+      allow update: if false;
+      allow delete: if signedIn()
+        && resource.data.customerId is string
+        && (
+          resource.data.customerId == request.auth.uid
+          || isStaff(resource.data.shopId)
+        )
+        && getAfter(reservationPath(resource.data.shopId, resource.data.reservationId)).data.status in [
+          'completed', 'cancelled', 'skipped'
+        ];
     }
 
     match /{document=**} {
