@@ -1,76 +1,62 @@
-# BARBERLY — Initial Architecture
+# BARBERLY — Spark-first Architecture
 
-## System overview
+## Production system
 
 ```
-Customer Flutter app ─┐
-                      ├── Firebase Authentication
-Barber Flutter app ───┤
-                      ├── Cloud Firestore (tenant-scoped data)
-Admin web panel ──────┤
-                      ├── Cloud Functions (trusted business logic)
-                      └── Firebase Cloud Messaging (push notifications)
-                                  |
-                           GitHub Actions
-                         Android APK builds
+Customer Android app ─┐
+                      ├── Firebase Authentication (Email/Password + verified email)
+Barber Android app ───┤
+                      ├── Cloud Firestore (atomic transactions + strict Security Rules)
+                      └── Firebase Cloud Messaging (optional future notifications)
 ```
 
-## Suggested repository layout
-
-- `apps/customer/` — customer Flutter application.
-- `apps/barber/` — barber Flutter application.
-- `apps/admin/` — platform administration web application.
-- `functions/` — trusted server-side functions.
-- `firebase/` — Firestore rules, indexes, and Firebase configuration.
-- `docs/` — product, architecture, security, and release documentation.
-- `.github/workflows/` — CI and APK build workflows.
+The production apps are designed to run on Firebase Spark without Cloud Functions or a linked billing account. Client operations use Firestore transactions, and every privileged state change is constrained by Firestore Security Rules and emulator tests.
 
 ## Tenant model
 
-Every shop-owned document must carry a shop identifier or live beneath a shop-scoped path. Authorization must derive the caller's shop membership from trusted data, not from a client-supplied shop ID alone.
+- `profiles/{uid}` stores the user's private profile and single active shop link.
+- `shops/{shopId}` stores the shop profile.
+- `shops/{shopId}/members/{uid}` stores owner/customer membership.
+- `shops/{shopId}/invitations/{token}` stores short-lived, single-use invitation tokens.
+- `shops/{shopId}/reservations/{reservationId}` stores the shop queue.
+- `shops/{shopId}/meta/queue` serializes queue numbers and active counts.
+- `activeReservations/{uid}` enforces one active reservation per customer.
 
-Suggested conceptual collections:
-- `users/{userId}`
-- `shops/{shopId}`
-- `shops/{shopId}/members/{userId}`
-- `shops/{shopId}/staff/{staffId}`
-- `shops/{shopId}/invitations/{invitationId}`
-- `shops/{shopId}/reservations/{reservationId}`
-- `shops/{shopId}/auditLogs/{eventId}`
-- `platform/subscriptions/{shopId}`
-- `platform/plans/{planId}`
+There is no public shop directory, map, or city search. A customer joins only through a private, expiring QR invitation issued by a shop member.
 
-Final schema and indexes must be validated against concrete query patterns before implementation.
+## Atomic operations
 
-## Trusted operations
+The Android clients use Firestore transactions for:
+- Shop creation with owner membership and queue metadata.
+- Invitation creation and one-time redemption.
+- Remote reservations and walk-in queue entries.
+- Queue transitions and active-reservation cleanup.
+- Shop open/closed status.
 
-Cloud Functions should own:
-- Invitation creation, validation, expiry, and single-use consumption.
-- Reservation creation and active-reservation uniqueness.
-- Atomic queue transitions and barber assignment.
-- Notification scheduling and delivery.
-- Trial activation and subscription state transitions.
-- Audit event creation.
-
-Clients must not directly perform privileged state transitions.
+Security Rules validate caller identity, verified email, shop membership, allowed state transitions, and matching atomic writes using `getAfter()`. Queue metadata cannot be changed independently of the reservation that justifies the change.
 
 ## Security baseline
 
 - Default-deny Firestore rules.
-- Explicit customer, staff, shop-owner, and platform-admin authorization.
-- No cross-tenant reads or writes.
-- Validate all input and state transitions on trusted server code.
-- Keep secrets out of the repository and mobile binaries.
-- Use Firebase App Check where supported.
-- Review rules with emulator tests before production.
-- Do not store raw OTPs or reusable invitation secrets in client-readable documents.
+- Email verification required for all app data.
+- Customer profile reads are owner-only.
+- Shop data is readable only by members.
+- Customers can read only their own reservations; shop staff can list the shop queue.
+- Invitation tokens are random, time-limited, and single-use.
+- Client writes to membership, reservations, active-reservation pointers, and queue metadata are accepted only as validated atomic transactions.
+- No service-account JSON, private keys, or signing credentials in source control.
+
+## Spark and Cloud Functions
+
+Firebase Cloud Functions deployment requires Blaze and a linked Cloud Billing account. BARBERLY production does not deploy or call Cloud Functions while Spark-only operation is required. The `functions/` directory is retained for emulator-side backend tests and future optional migration; it is not part of the current production request path.
 
 ## Offline and connectivity
 
-The live queue depends on internet connectivity. Clients should show a clear offline state and avoid presenting stale queue data as current. Any queued offline writes that could alter reservation order or state must be rejected or reconciled by trusted server logic.
+The live queue requires internet access. The app must show connectivity/errors clearly and must not present cached queue data as current. Queue writes are transactional and should be retried only after refreshing current server state.
 
 ## Release approach
 
-- Keep development, staging, and production Firebase projects separate.
-- Build signed release APKs only through protected CI secrets.
-- Never commit keystores, service-account JSON, API secrets, or signing passwords.
+- Keep Firebase Spark selected; do not link a billing account.
+- Deploy Firestore rules only after emulator tests pass.
+- Build ABI-split APKs through GitHub Actions.
+- Production signing requires the owner's stable keystore; test-signed artifacts are not production-update compatible.
