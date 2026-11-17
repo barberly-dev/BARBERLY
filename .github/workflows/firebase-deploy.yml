@@ -1,0 +1,56 @@
+name: Deploy Firebase Backend
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: barberly-firebase-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Test and deploy Firestore rules and Cloud Functions
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: functions
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+
+      - name: Set up Java for Firebase emulators
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install backend dependencies
+        run: npm install
+
+      - name: Build backend
+        run: npm run build
+
+      - name: Install Firebase CLI
+        run: npm install --global firebase-tools@15.36.0
+
+      - name: Run backend and Firestore rules tests
+        run: firebase --config ../firebase.json emulators:exec --only auth,firestore,functions --project demo-barberly-rules "npm test"
+
+      - name: Authenticate to Google Cloud using repository secret
+        id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_BARBERLY_1F089 }}
+          create_credentials_file: true
+          export_environment_variables: true
+
+      - name: Deploy Firestore rules and Cloud Functions
+        run: firebase deploy --only firestore:rules,functions --project barberly-1f089 --non-interactive
