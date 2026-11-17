@@ -14,6 +14,8 @@ import {
   setDoc,
   updateDoc,
   serverTimestamp,
+  Timestamp,
+  runTransaction,
 } from 'firebase/firestore';
 
 const projectId = 'demo-barberly-rules';
@@ -138,4 +140,177 @@ test('active reservation reads and private invitations remain protected', async 
   await assertSucceeds(getDoc(doc(signedIn('barber-1'), 'activeReservations/customer-1')));
   await assertFails(getDoc(doc(signedIn('customer-1'), 'invitations/private-token')));
   await assertFails(setDoc(doc(signedIn('customer-1'), 'invitations/forged'), { shopId: 'shop-a' }));
+});
+
+
+test('Spark client can create a shop only as an atomic owner setup', async () => {
+  const db = signedIn('barber-2');
+  await assertSucceeds(setDoc(doc(db, 'profiles/barber-2'), {
+    ...profile('barber-2'),
+    role: 'barber',
+  }));
+  const shopRef = doc(collection(db, 'shops'));
+  const memberRef = doc(db, `shops/${shopRef.id}/members/barber-2`);
+  const metaRef = doc(db, `shops/${shopRef.id}/meta/queue`);
+  const profileRef = doc(db, 'profiles/barber-2');
+
+  await assertSucceeds(runTransaction(db, async (tx) => {
+    const current = await tx.get(profileRef);
+    if (!current.exists()) throw new Error('profile missing');
+    tx.set(shopRef, {
+      ownerId: 'barber-2',
+      name: 'Atomic Shop',
+      city: 'Oran',
+      phone: '',
+      status: 'open',
+      queueCapacity: 25,
+      averageServiceMinutes: 20,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    tx.set(memberRef, {
+      uid: 'barber-2',
+      role: 'owner',
+      displayName: 'Test User',
+      joinedAt: serverTimestamp(),
+    });
+    tx.set(metaRef, {
+      sequence: 0,
+      activeCount: 0,
+      updatedAt: serverTimestamp(),
+    });
+    tx.update(profileRef, {
+      shopId: shopRef.id,
+      shopName: 'Atomic Shop',
+      updatedAt: serverTimestamp(),
+    });
+  }));
+  await assertSucceeds(getDoc(doc(db, `shops/${shopRef.id}`)));
+});
+
+test('private invitation can be redeemed once and then reserve/cancel atomically', async () => {
+  const barber = signedIn('barber-invite');
+  const customer = signedIn('customer-invite');
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const admin = context.firestore();
+    await setDoc(doc(admin, 'profiles/barber-invite'), {
+      ...profile('barber-invite'),
+      role: 'barber',
+    });
+    await setDoc(doc(admin, 'profiles/customer-invite'), profile('customer-invite'));
+  });
+
+  const shopRef = doc(collection(barber, 'shops'));
+  const memberRef = doc(barber, `shops/${shopRef.id}/members/barber-invite`);
+  const metaRef = doc(barber, `shops/${shopRef.id}/meta/queue`);
+  const barberProfile = doc(barber, 'profiles/barber-invite');
+  await assertSucceeds(runTransaction(barber, async (tx) => {
+    await tx.get(barberProfile);
+    tx.set(shopRef, {
+      ownerId: 'barber-invite',
+      name: 'Invite Shop',
+      city: 'Oran',
+      phone: '',
+      status: 'open',
+      queueCapacity: 25,
+      averageServiceMinutes: 20,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    tx.set(memberRef, { uid: 'barber-invite', role: 'owner', displayName: 'Barber' });
+    tx.set(metaRef, { sequence: 0, activeCount: 0, updatedAt: serverTimestamp() });
+    tx.update(barberProfile, { shopId: shopRef.id, shopName: 'Invite Shop', updatedAt: serverTimestamp() });
+  }));
+
+  const token = 'private-random-invitation-token-0123456789';
+  const inviteRef = doc(barber, `shops/${shopRef.id}/invitations/${token}`);
+  await assertSucceeds(setDoc(inviteRef, {
+    shopId: shopRef.id,
+    shopName: 'Invite Shop',
+    createdBy: 'barber-invite',
+    createdAt: serverTimestamp(),
+    expiresAt: Timestamp.fromMillis(Date.now() + 10 * 60 * 1000),
+    used: false,
+  }));
+
+  const customerProfile = doc(customer, 'profiles/customer-invite');
+  const customerMember = doc(customer, `shops/${shopRef.id}/members/customer-invite`);
+  await assertSucceeds(runTransaction(customer, async (tx) => {
+    const profileSnap = await tx.get(customerProfile);
+    const inviteSnap = await tx.get(inviteRef);
+    if (!profileSnap.exists() || !inviteSnap.exists()) throw new Error('missing');
+    tx.set(customerMember, {
+      uid: 'customer-invite',
+      role: 'customer',
+      displayName: 'Test User',
+      invitationId: token,
+      joinedAt: serverTimestamp(),
+    });
+    tx.update(inviteRef, { used: true, usedBy: 'customer-invite', usedAt: serverTimestamp() });
+    tx.update(customerProfile, {
+      shopId: shopRef.id,
+      shopName: 'Invite Shop',
+      updatedAt: serverTimestamp(),
+    });
+  }));
+  await assertSucceeds(getDoc(doc(customer, `shops/${shopRef.id}`)));
+  await assertFails(getDoc(inviteRef));
+
+  const reservationRef = doc(collection(customer, `shops/${shopRef.id}/reservations`));
+  const activeRef = doc(customer, 'activeReservations/customer-invite');
+  const queueRef = doc(customer, `shops/${shopRef.id}/meta/queue`);
+  await assertSucceeds(runTransaction(customer, async (tx) => {
+    const p = await tx.get(customerProfile);
+    const m = await tx.get(customerMember);
+    const s = await tx.get(doc(customer, `shops/${shopRef.id}`));
+    const a = await tx.get(activeRef);
+    const q = await tx.get(queueRef);
+    if (!p.exists() || !m.exists() || !s.exists() || a.exists() || !q.exists()) {
+      throw new Error('reservation precondition failed');
+    }
+    tx.set(reservationRef, {
+      shopId: shopRef.id,
+      customerId: 'customer-invite',
+      customerName: 'Test User',
+      customerPhone: '+213551234567',
+      queueNumber: 1,
+      status: 'waiting',
+      source: 'remote',
+      estimatedWaitMinutes: 0,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    tx.set(activeRef, {
+      shopId: shopRef.id,
+      reservationId: reservationRef.id,
+      customerId: 'customer-invite',
+      createdAt: serverTimestamp(),
+    });
+    tx.update(queueRef, {
+      sequence: 1,
+      activeCount: 1,
+      lastReservationId: reservationRef.id,
+      updatedAt: serverTimestamp(),
+    });
+  }));
+  await assertSucceeds(getDoc(reservationRef));
+
+  await assertSucceeds(runTransaction(customer, async (tx) => {
+    const reservation = await tx.get(reservationRef);
+    const active = await tx.get(activeRef);
+    const queue = await tx.get(queueRef);
+    if (!reservation.exists() || !active.exists() || !queue.exists()) throw new Error('missing');
+    tx.update(reservationRef, {
+      status: 'cancelled',
+      updatedBy: 'customer-invite',
+      updatedAt: serverTimestamp(),
+    });
+    tx.delete(activeRef);
+    tx.update(queueRef, {
+      activeCount: 0,
+      lastTransitionReservationId: reservationRef.id,
+      updatedAt: serverTimestamp(),
+    });
+  }));
+  await assertFails(getDoc(activeRef));
 });
