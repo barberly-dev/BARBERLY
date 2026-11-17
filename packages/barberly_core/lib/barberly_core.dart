@@ -17,6 +17,10 @@ const _line = Color(0xFFE8E3D9);
 /// Reservation states that still occupy a place in the shop queue.
 const activeReservationStatuses = <String>['waiting', 'called', 'serving'];
 
+/// Returns true at the exact expiry millisecond, matching the trusted backend.
+bool isInvitationExpired(int expiresAtMillis, {int? nowMillis}) =>
+    expiresAtMillis <= (nowMillis ?? DateTime.now().millisecondsSinceEpoch);
+
 /// Normalizes Algerian local and international phone number input to E.164.
 String normalizeAlgerianPhone(String input) {
   var value = input.trim().replaceAll(RegExp(r'[\s().-]'), '');
@@ -2032,8 +2036,7 @@ class _InvitationsTabState extends State<_InvitationsTab> {
   @override
   Widget build(BuildContext context) {
     final data = _token == null ? null : 'barberly://join?token=$_token';
-    final expired = _expiresAt != null &&
-        DateTime.now().millisecondsSinceEpoch > _expiresAt!;
+    final expired = _expiresAt != null && isInvitationExpired(_expiresAt!);
     return ListView(padding: const EdgeInsets.all(20), children: [
       Text('دعوة زبون جديد', style: Theme.of(context).textTheme.headlineSmall),
       const SizedBox(height: 8),
@@ -2350,7 +2353,7 @@ String _friendlyError(Object error) {
     }
   }
   if (error is FirebaseAuthException)
-    return error.message ?? 'تعذر التحقق من رقم الهاتف.';
+    return error.message ?? 'تعذر إكمال تسجيل الدخول أو التحقق من البريد الإلكتروني.';
   return error.toString().replaceFirst('Exception: ', '');
 }
 
