@@ -1,5 +1,4 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
@@ -7,6 +6,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'spark_backend.dart';
 
 const _ink = Color(0xFF171717);
 const _gold = Color(0xFFD7B36A);
@@ -1334,7 +1334,15 @@ class _CustomerDashboard extends StatelessWidget {
                   final token = await scanInvitation(context);
                   if (token == null || token.isEmpty) return;
                   try {
-                    await _call('joinShop', {'token': token});
+                    final parts = token.split('|');
+                    if (parts.length != 2 || parts[0].isEmpty || parts[1].isEmpty) {
+                      throw StateError('رمز الدعوة غير صالح. امسح رمز QR الذي يعرضه الحلاق.');
+                    }
+                    await SparkBackend.joinShop(
+                      uid: user.uid,
+                      shopId: parts[0],
+                      token: parts[1],
+                    );
                   } catch (e) {
                     if (context.mounted)
                       _showMessage(context, _friendlyError(e));
@@ -1425,8 +1433,10 @@ class _CustomerShopPageState extends State<_CustomerShopPage> {
   Future<void> _reserve() async {
     setState(() => _busy = true);
     try {
-      final result =
-          await _call('createReservation', {'shopId': widget.shopId});
+      final result = await SparkBackend.createReservation(
+        uid: widget.user.uid,
+        shopId: widget.shopId,
+      );
       if (mounted)
         _showMessage(
             context,
@@ -1445,11 +1455,12 @@ class _CustomerShopPageState extends State<_CustomerShopPage> {
   Future<void> _cancel(String id) async {
     setState(() => _busy = true);
     try {
-      await _call('transitionReservation', {
-        'shopId': widget.shopId,
-        'reservationId': id,
-        'status': 'cancelled'
-      });
+      await SparkBackend.transitionReservation(
+        uid: widget.user.uid,
+        shopId: widget.shopId,
+        reservationId: id,
+        nextStatus: 'cancelled',
+      );
     } catch (e) {
       if (mounted) _showMessage(context, _friendlyError(e));
     } finally {
@@ -1670,11 +1681,12 @@ class _CreateShopPageState extends State<_CreateShopPage> {
       _error = null;
     });
     try {
-      await _call('createShop', {
-        'name': _name.text.trim(),
-        'city': _city.text.trim(),
-        'phone': _phone.text.trim()
-      });
+      await SparkBackend.createShop(
+        uid: widget.user.uid,
+        name: _name.text.trim(),
+        city: _city.text.trim(),
+        phone: _phone.text.trim(),
+      );
     } catch (e) {
       if (mounted)
         setState(() {
@@ -1803,8 +1815,12 @@ class _QueueTab extends StatelessWidget {
   final Map<String, dynamic> shop;
   Future<void> _change(BuildContext context, String id, String status) async {
     try {
-      await _call('transitionReservation',
-          {'shopId': shopId, 'reservationId': id, 'status': status});
+      await SparkBackend.transitionReservation(
+        uid: FirebaseAuth.instance.currentUser!.uid,
+        shopId: shopId,
+        reservationId: id,
+        nextStatus: status,
+      );
     } catch (e) {
       if (context.mounted) _showMessage(context, _friendlyError(e));
     }
@@ -1839,11 +1855,12 @@ class _QueueTab extends StatelessWidget {
             ));
     if (confirmed == true && name.text.trim().isNotEmpty) {
       try {
-        await _call('createWalkInReservation', {
-          'shopId': shopId,
-          'customerName': name.text.trim(),
-          'customerPhone': phone.text.trim()
-        });
+        await SparkBackend.createWalkInReservation(
+          uid: FirebaseAuth.instance.currentUser!.uid,
+          shopId: shopId,
+          customerName: name.text.trim(),
+          customerPhone: phone.text.trim(),
+        );
       } catch (e) {
         if (context.mounted) _showMessage(context, _friendlyError(e));
       }
@@ -2020,7 +2037,11 @@ class _InvitationsTabState extends State<_InvitationsTab> {
       _token = null;
     });
     try {
-      final result = await _call('createInvitation', {'shopId': widget.shopId});
+      final result = await SparkBackend.createInvitation(
+        uid: FirebaseAuth.instance.currentUser!.uid,
+        shopId: widget.shopId,
+        shopName: widget.shopName,
+      );
       if (!mounted) return;
       setState(() {
         _token = result['token'] as String?;
@@ -2035,7 +2056,9 @@ class _InvitationsTabState extends State<_InvitationsTab> {
 
   @override
   Widget build(BuildContext context) {
-    final data = _token == null ? null : 'barberly://join?token=$_token';
+    final data = _token == null
+        ? null
+        : 'barberly://join?shopId=${widget.shopId}&token=$_token';
     final expired = _expiresAt != null && isInvitationExpired(_expiresAt!);
     return ListView(padding: const EdgeInsets.all(20), children: [
       Text('دعوة زبون جديد', style: Theme.of(context).textTheme.headlineSmall),
@@ -2148,10 +2171,11 @@ class _ShopSettingsTab extends StatelessWidget {
                   activeThumbColor: _gold,
                   onChanged: (value) async {
                     try {
-                      await _call('setShopStatus', {
-                        'shopId': shopId,
-                        'status': value ? 'open' : 'closed'
-                      });
+                      await SparkBackend.setShopStatus(
+                        uid: FirebaseAuth.instance.currentUser!.uid,
+                        shopId: shopId,
+                        status: value ? 'open' : 'closed',
+                      );
                     } catch (e) {
                       if (context.mounted)
                         _showMessage(context, _friendlyError(e));
@@ -2321,22 +2345,12 @@ class _LoadingPage extends StatelessWidget {
       body: Center(child: CircularProgressIndicator(color: _gold)));
 }
 
-Future<Map<String, dynamic>> _call(
-    String name, Map<String, dynamic> data) async {
-  final result = await FirebaseFunctions.instanceFor(region: 'europe-west1')
-      .httpsCallable(name)
-      .call(data);
-  final value = result.data;
-  if (value is Map) return Map<String, dynamic>.from(value);
-  return <String, dynamic>{};
-}
-
 void _showMessage(BuildContext context, String message) {
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
 }
 
 String _friendlyError(Object error) {
-  if (error is FirebaseFunctionsException) {
+  if (error is FirebaseException) {
     switch (error.code) {
       case 'unauthenticated':
         return 'انتهت جلسة الدخول. أعد تسجيل الدخول.';
