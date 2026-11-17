@@ -235,9 +235,10 @@ test('private invitation can be redeemed once and then reserve/cancel atomically
 
   const customerProfile = doc(customer, 'profiles/customer-invite');
   const customerMember = doc(customer, `shops/${shopRef.id}/members/customer-invite`);
+  const customerInviteRef = doc(customer, `shops/${shopRef.id}/invitations/${token}`);
   await assertSucceeds(runTransaction(customer, async (tx) => {
     const profileSnap = await tx.get(customerProfile);
-    const inviteSnap = await tx.get(inviteRef);
+    const inviteSnap = await tx.get(customerInviteRef);
     if (!profileSnap.exists() || !inviteSnap.exists()) throw new Error('missing');
     tx.set(customerMember, {
       uid: 'customer-invite',
@@ -246,7 +247,7 @@ test('private invitation can be redeemed once and then reserve/cancel atomically
       invitationId: token,
       joinedAt: serverTimestamp(),
     });
-    tx.update(inviteRef, { used: true, usedBy: 'customer-invite', usedAt: serverTimestamp() });
+    tx.update(customerInviteRef, { used: true, usedBy: 'customer-invite', usedAt: serverTimestamp() });
     tx.update(customerProfile, {
       shopId: shopRef.id,
       shopName: 'Invite Shop',
@@ -254,7 +255,7 @@ test('private invitation can be redeemed once and then reserve/cancel atomically
     });
   }));
   await assertSucceeds(getDoc(doc(customer, `shops/${shopRef.id}`)));
-  await assertFails(getDoc(inviteRef));
+  await assertFails(getDoc(customerInviteRef));
 
   const reservationRef = doc(collection(customer, `shops/${shopRef.id}/reservations`));
   const activeRef = doc(customer, 'activeReservations/customer-invite');
