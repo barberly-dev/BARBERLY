@@ -2350,6 +2350,7 @@ void _showMessage(BuildContext context, String message) {
 }
 
 String _friendlyError(Object error) {
+  if (error is StateError) return error.message.toString();
   if (error is FirebaseException) {
     switch (error.code) {
       case 'unauthenticated':
