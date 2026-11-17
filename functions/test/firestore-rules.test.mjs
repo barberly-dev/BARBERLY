@@ -107,6 +107,31 @@ test('customers can read only their own reservation; only staff can list the que
   await assertSucceeds(getDocs(collection(barber, 'shops/shop-a/reservations')));
 });
 
+test('clients cannot mutate trusted shop, membership, reservation or queue records', async () => {
+  const customer = signedIn('customer-1');
+  const barber = signedIn('barber-1');
+
+  await assertFails(updateDoc(doc(customer, 'shops/shop-a'), { status: 'closed' }));
+  await assertFails(setDoc(doc(customer, 'shops/shop-a/members/forged-owner'), {
+    uid: 'forged-owner',
+    role: 'owner',
+  }));
+  await assertFails(updateDoc(
+    doc(customer, 'shops/shop-a/reservations/res-customer-1'),
+    { status: 'completed' },
+  ));
+  await assertFails(setDoc(doc(barber, 'shops/shop-a/reservations/forged'), {
+    shopId: 'shop-a',
+    customerId: 'barber-1',
+    status: 'waiting',
+  }));
+  await assertFails(setDoc(doc(customer, 'activeReservations/customer-1'), {
+    shopId: 'shop-a',
+    reservationId: 'forged',
+    customerId: 'customer-1',
+  }));
+});
+
 test('active reservation reads and private invitations remain protected', async () => {
   await assertSucceeds(getDoc(doc(signedIn('customer-1'), 'activeReservations/customer-1')));
   await assertFails(getDoc(doc(signedIn('outsider'), 'activeReservations/customer-1')));
