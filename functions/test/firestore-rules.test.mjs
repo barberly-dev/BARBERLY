@@ -314,5 +314,5 @@ test('private invitation can be redeemed once and then reserve/cancel atomically
     });
   }));
   const activeAfterCancel = await getDoc(activeRef);
-  assert.equal(activeAfterCancel.exists(), false);
+  if (activeAfterCancel.exists()) throw new Error('active reservation was not deleted');
 });
