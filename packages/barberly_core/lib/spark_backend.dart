@@ -78,6 +78,7 @@ class SparkBackend {
         .doc(token)
         .set({
       'shopId': shopId,
+      'shopName': shopName,
       'createdBy': uid,
       'createdAt': FieldValue.serverTimestamp(),
       'expiresAt': expiresAt,
@@ -104,14 +105,13 @@ class SparkBackend {
     await _db.runTransaction((tx) async {
       final profile = await tx.get(profileRef);
       final invitation = await tx.get(invitationRef);
-      final shop = await tx.get(shopRef);
       if (!profile.exists || profile.data()?['role'] != 'customer') {
         throw StateError('يجب استخدام حساب زبون للانضمام.');
       }
       if ((profile.data()?['shopId'] as String?)?.isNotEmpty == true) {
         throw StateError('حسابك مرتبط بمحل بالفعل.');
       }
-      if (!invitation.exists || !shop.exists) {
+      if (!invitation.exists) {
         throw StateError('رمز الدعوة غير صالح.');
       }
       final invite = invitation.data()!;
@@ -136,7 +136,7 @@ class SparkBackend {
       });
       tx.update(profileRef, {
         'shopId': shopId,
-        'shopName': shop.data()?['name'] ?? '',
+        'shopName': invite['shopName'] ?? 'محل الحلاقة',
         'updatedAt': FieldValue.serverTimestamp(),
       });
     });
