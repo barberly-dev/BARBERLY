@@ -61,7 +61,7 @@ jobs:
       - name: Resolve dependencies
         run: flutter pub get
       - name: Verify Dart formatting
-        run: dart format --output=write lib test ../../packages/barberly_core/lib
+        run: dart format --output=none --set-exit-if-changed lib test ../../packages/barberly_core/lib
       - name: Analyze customer app
         run: flutter analyze
       - name: Run customer tests
@@ -111,7 +111,7 @@ jobs:
       - name: Resolve dependencies
         run: flutter pub get
       - name: Verify Dart formatting
-        run: dart format --output=write lib test ../../packages/barberly_core/lib
+        run: dart format --output=none --set-exit-if-changed lib test ../../packages/barberly_core/lib
       - name: Analyze barber app
         run: flutter analyze
       - name: Run barber tests
