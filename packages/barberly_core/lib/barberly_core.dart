@@ -312,10 +312,18 @@ class _AuthGate extends StatelessWidget {
           final user = snapshot.data;
           if (user == null) return _EmailAuthPage(role: role);
           if (user.email == null || user.email!.isEmpty) {
-            return _LegacyAccountUpgradePage(user: user, role: role, childBuilder: childBuilder);
+            return _LegacyAccountUpgradePage(
+              user: user,
+              role: role,
+              childBuilder: childBuilder,
+            );
           }
           if (!user.emailVerified) {
-            return _EmailVerificationPage(user: user, role: role, childBuilder: childBuilder);
+            return _EmailVerificationPage(
+              user: user,
+              role: role,
+              childBuilder: childBuilder,
+            );
           }
           return _ProfileGate(
             user: user,
@@ -357,7 +365,9 @@ class _ProfileGate extends StatelessWidget {
           }
           final name = data['displayName'] as String? ?? user.displayName ?? '';
           final phone = data['phoneNumber'] as String? ?? '';
-          if (!snapshot.data!.exists || name.trim().isEmpty || phone.trim().isEmpty) {
+          if (!snapshot.data!.exists ||
+              name.trim().isEmpty ||
+              phone.trim().isEmpty) {
             return _ProfileCompletionPage(
               user: user,
               role: role,
@@ -423,14 +433,16 @@ class _ProfileCompletionPageState extends State<_ProfileCompletionPage> {
     try {
       await widget.user.updateDisplayName(name);
       await widget.user.getIdToken(true);
-      final ref =
-          FirebaseFirestore.instance.collection('profiles').doc(widget.user.uid);
+      final ref = FirebaseFirestore.instance
+          .collection('profiles')
+          .doc(widget.user.uid);
       final existing = await ref.get();
       if (existing.exists && existing.data()?['role'] != widget.role) {
         if (mounted) {
           setState(() {
             _busy = false;
-            _error = 'هذا البريد مرتبط بنوع حساب آخر. افتح التطبيق المناسب لحسابك.';
+            _error =
+                'هذا البريد مرتبط بنوع حساب آخر. افتح التطبيق المناسب لحسابك.';
           });
         }
         return;
@@ -504,7 +516,11 @@ class _ProfileCompletionPageState extends State<_ProfileCompletionPage> {
                     const Text(
                       'رقمك يبقى خاص، ويظهر غير داخل العلاقة بينك وبين المحل المرتبط بحسابك.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 11, color: _muted, height: 1.5),
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: _muted,
+                        height: 1.5,
+                      ),
                     ),
                     const SizedBox(height: 18),
                     FilledButton(
@@ -596,7 +612,11 @@ class _InfoPage extends StatelessWidget {
 }
 
 class _EmailVerificationPage extends StatefulWidget {
-  const _EmailVerificationPage({required this.user, required this.role, required this.childBuilder});
+  const _EmailVerificationPage({
+    required this.user,
+    required this.role,
+    required this.childBuilder,
+  });
   final User user;
   final String role;
   final Widget Function(User) childBuilder;
@@ -628,7 +648,9 @@ class _EmailVerificationPageState extends State<_EmailVerificationPage> {
       final value = prefs.getString(_pendingPhoneKey(email));
       if (mounted && value != null && value.isNotEmpty && _phone.text.isEmpty) {
         setState(() => _phone.text = value);
-      } else if (mounted && widget.user.phoneNumber != null && _phone.text.isEmpty) {
+      } else if (mounted &&
+          widget.user.phoneNumber != null &&
+          _phone.text.isEmpty) {
         setState(() => _phone.text = widget.user.phoneNumber!);
       }
     } catch (_) {
@@ -675,13 +697,16 @@ class _EmailVerificationPageState extends State<_EmailVerificationPage> {
         if (mounted) {
           setState(() {
             _busy = false;
-            _message = 'مازال ما وصلناش تأكيد البريد. افتح الرابط في رسالتك ثم عاود المحاولة.';
+            _message =
+                'مازال ما وصلناش تأكيد البريد. افتح الرابط في رسالتك ثم عاود المحاولة.';
           });
         }
         return;
       }
       await user.getIdToken(true);
-      final ref = FirebaseFirestore.instance.collection('profiles').doc(user.uid);
+      final ref = FirebaseFirestore.instance
+          .collection('profiles')
+          .doc(user.uid);
       final existing = await ref.get();
       if (existing.exists && existing.data()?['role'] != widget.role) {
         if (mounted) {
@@ -926,7 +951,8 @@ class _EmailAuthPageState extends State<_EmailAuthPage> {
         final normalizedPhone = normalizeAlgerianPhone(_phone.text);
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString(_pendingPhoneKey(email), normalizedPhone);
-        final result = await FirebaseAuth.instance.createUserWithEmailAndPassword(
+        final result =
+            await FirebaseAuth.instance.createUserWithEmailAndPassword(
           email: email,
           password: password,
         );
@@ -952,7 +978,9 @@ class _EmailAuthPageState extends State<_EmailAuthPage> {
   @override
   Widget build(BuildContext context) {
     final customer = widget.role == 'customer';
-    final title = customer ? 'مرحبا بيك في BARBERLY' : 'مرحبا بيك في فضاء الحلاق';
+    final title = customer
+        ? 'مرحبا بيك في BARBERLY'
+        : 'مرحبا بيك في فضاء الحلاق';
     final subtitle = customer
         ? 'موعدك منظم، ووقتك محفوظ. نخليولك تجربة الحلاقة أسهل.'
         : 'نظّم خدمتك، تابع أدوارك، وخلي وقتك لزبائنك.';
@@ -1022,7 +1050,9 @@ class _EmailAuthPageState extends State<_EmailAuthPage> {
                       labelText: 'كلمة المرور',
                       prefixIcon: const Icon(Icons.lock_outline_rounded),
                       suffixIcon: IconButton(
-                        onPressed: () => setState(() => _hidePassword = !_hidePassword),
+                        onPressed: () => setState(
+                          () => _hidePassword = !_hidePassword,
+                        ),
                         icon: Icon(_hidePassword
                             ? Icons.visibility_outlined
                             : Icons.visibility_off_outlined),
@@ -1042,7 +1072,11 @@ class _EmailAuthPageState extends State<_EmailAuthPage> {
                     onPressed: _busy ? null : _submit,
                     child: _busy
                         ? const _ButtonLoader()
-                        : Text(_registering ? 'إنشاء حساب وإرسال رابط التفعيل' : 'دخول لحسابك'),
+                        : Text(
+                            _registering
+                                ? 'إنشاء حساب وإرسال رابط التفعيل'
+                                : 'دخول لحسابك',
+                          ),
                   ),
                   TextButton(
                     onPressed: _busy
@@ -1085,7 +1119,11 @@ class _EmailAuthPageState extends State<_EmailAuthPage> {
 }
 
 class _LegacyAccountUpgradePage extends StatefulWidget {
-  const _LegacyAccountUpgradePage({required this.user, required this.role, required this.childBuilder});
+  const _LegacyAccountUpgradePage({
+    required this.user,
+    required this.role,
+    required this.childBuilder,
+  });
   final User user;
   final String role;
   final Widget Function(User) childBuilder;
@@ -1229,7 +1267,9 @@ class _LegacyAccountUpgradePageState extends State<_LegacyAccountUpgradePage> {
                         labelText: 'كلمة المرور',
                         prefixIcon: const Icon(Icons.lock_outline_rounded),
                         suffixIcon: IconButton(
-                          onPressed: () => setState(() => _hidePassword = !_hidePassword),
+                          onPressed: () => setState(
+                            () => _hidePassword = !_hidePassword,
+                          ),
                           icon: Icon(_hidePassword
                               ? Icons.visibility_outlined
                               : Icons.visibility_off_outlined),
@@ -1335,8 +1375,12 @@ class _CustomerDashboard extends StatelessWidget {
                   if (token == null || token.isEmpty) return;
                   try {
                     final parts = token.split('|');
-                    if (parts.length != 2 || parts[0].isEmpty || parts[1].isEmpty) {
-                      throw StateError('رمز الدعوة غير صالح. امسح رمز QR الذي يعرضه الحلاق.');
+                    if (parts.length != 2 ||
+                        parts[0].isEmpty ||
+                        parts[1].isEmpty) {
+                      throw StateError(
+                        'رمز الدعوة غير صالح. امسح رمز QR الذي يعرضه الحلاق.',
+                      );
                     }
                     await SparkBackend.joinShop(
                       uid: user.uid,
@@ -2368,7 +2412,8 @@ String _friendlyError(Object error) {
     }
   }
   if (error is FirebaseAuthException)
-    return error.message ?? 'تعذر إكمال تسجيل الدخول أو التحقق من البريد الإلكتروني.';
+    return error.message ??
+        'تعذر إكمال تسجيل الدخول أو التحقق من البريد الإلكتروني.';
   return error.toString().replaceFirst('Exception: ', '');
 }
 
