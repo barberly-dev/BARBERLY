@@ -316,3 +316,63 @@ test('private invitation can be redeemed once and then reserve/cancel atomically
   const activeAfterCancel = await getDoc(activeRef);
   if (activeAfterCancel.exists()) throw new Error('active reservation was not deleted');
 });
+
+test('staff must delete the matching active reservation when completing a customer queue entry', async () => {
+  const staff = signedIn('barber-1');
+  const reservationRef = doc(staff, 'shops/shop-a/reservations/res-customer-1');
+  const activeRef = doc(staff, 'activeReservations/customer-1');
+  const queueRef = doc(staff, 'shops/shop-a/meta/queue');
+
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const admin = context.firestore();
+    await updateDoc(reservationRef, { status: 'serving' });
+    await setDoc(queueRef, {
+      sequence: 1,
+      activeCount: 1,
+      lastReservationId: 'res-customer-1',
+    });
+  });
+
+  await assertFails(runTransaction(staff, async (tx) => {
+    const reservation = await tx.get(reservationRef);
+    const queue = await tx.get(queueRef);
+    if (!reservation.exists() || !queue.exists()) throw new Error('missing queue state');
+    tx.update(reservationRef, {
+      status: 'completed',
+      updatedBy: 'barber-1',
+      updatedAt: serverTimestamp(),
+      completedAt: serverTimestamp(),
+    });
+    tx.update(queueRef, {
+      activeCount: 0,
+      lastTransitionReservationId: 'res-customer-1',
+      updatedAt: serverTimestamp(),
+    });
+  }));
+
+  await assertSucceeds(runTransaction(staff, async (tx) => {
+    const reservation = await tx.get(reservationRef);
+    const active = await tx.get(activeRef);
+    const queue = await tx.get(queueRef);
+    if (!reservation.exists() || !active.exists() || !queue.exists()) {
+      throw new Error('missing active reservation state');
+    }
+    tx.update(reservationRef, {
+      status: 'completed',
+      updatedBy: 'barber-1',
+      updatedAt: serverTimestamp(),
+      completedAt: serverTimestamp(),
+    });
+    tx.delete(activeRef);
+    tx.update(queueRef, {
+      activeCount: 0,
+      lastTransitionReservationId: 'res-customer-1',
+      updatedAt: serverTimestamp(),
+    });
+  }));
+
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const active = await getDoc(doc(context.firestore(), 'activeReservations/customer-1'));
+    if (active.exists()) throw new Error('active reservation pointer was not removed');
+  });
+});
