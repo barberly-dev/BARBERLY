@@ -84,7 +84,8 @@ service cloud.firestore {
         && reservation.status == 'waiting'
         && reservation.queueNumber == request.resource.data.sequence
         && request.resource.data.sequence == resource.data.sequence + 1
-        && request.resource.data.activeCount == resource.data.activeCount + 1;
+        && request.resource.data.activeCount == resource.data.activeCount + 1
+        && resource.data.activeCount < get(shopPath(shopId)).data.queueCapacity;
     }
 
     function validQueueDecrement(shopId) {
