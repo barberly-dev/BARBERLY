@@ -1,6 +1,12 @@
 name: Deploy Firebase Firestore Rules (Spark)
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'firebase/firestore.rules'
+      - 'firebase.json'
+      - '.github/workflows/firebase-deploy.yml'
   workflow_dispatch:
 
 permissions:
