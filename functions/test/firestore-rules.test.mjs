@@ -325,8 +325,10 @@ test('staff must delete the matching active reservation when completing a custom
 
   await testEnv.withSecurityRulesDisabled(async (context) => {
     const admin = context.firestore();
-    await updateDoc(reservationRef, { status: 'serving' });
-    await setDoc(queueRef, {
+    await updateDoc(doc(admin, 'shops/shop-a/reservations/res-customer-1'), {
+      status: 'serving',
+    });
+    await setDoc(doc(admin, 'shops/shop-a/meta/queue'), {
       sequence: 1,
       activeCount: 1,
       lastReservationId: 'res-customer-1',
