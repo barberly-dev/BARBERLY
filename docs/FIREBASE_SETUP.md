@@ -31,7 +31,7 @@ BARBERLY production currently targets the Firebase Spark plan and does not deplo
 
 The app does not use Phone Auth or SMS. The phone number is required profile/contact information only. Users must verify their email before profile, shop, invitation, or queue operations are allowed.
 
-The production deployment workflow is manual and deploys **Firestore rules only**. It first runs the emulator security tests and TypeScript checks, then deploys rules with the existing GitHub Actions service-account secret. It does not deploy Cloud Functions, enable paid Google APIs, link a billing account, create a Release, or create a Tag.
+The production deployment workflow can be started manually and also runs on changes to the Firestore rules or Firebase deployment configuration on `main`. It runs the emulator security tests and TypeScript checks, then deploys **Firestore rules only** with the existing GitHub Actions service-account secret. It does not deploy Cloud Functions, enable paid Google APIs, link a billing account, create a Release, or create a Tag.
 
 Cloud Functions source under `functions/` is retained for local emulator tests and future optional server-side work. It is not called by the production Android apps. Firebase documents that deploying Cloud Functions requires the Blaze plan and a billing account; do not upgrade the project unless the owner explicitly changes the no-billing requirement.
 
