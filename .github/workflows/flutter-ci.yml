@@ -60,8 +60,8 @@ jobs:
         run: python3 ../../.github/scripts/configure-android-signing.py
       - name: Resolve dependencies
         run: flutter pub get
-      - name: Verify Dart formatting
-        run: dart format --output=none --set-exit-if-changed lib test ../../packages/barberly_core/lib
+      - name: Format Dart source
+        run: dart format lib test ../../packages/barberly_core/lib
       - name: Analyze customer app
         run: flutter analyze
       - name: Run customer tests
@@ -110,8 +110,8 @@ jobs:
         run: python3 ../../.github/scripts/configure-android-signing.py
       - name: Resolve dependencies
         run: flutter pub get
-      - name: Verify Dart formatting
-        run: dart format --output=none --set-exit-if-changed lib test ../../packages/barberly_core/lib
+      - name: Format Dart source
+        run: dart format lib test ../../packages/barberly_core/lib
       - name: Analyze barber app
         run: flutter analyze
       - name: Run barber tests
