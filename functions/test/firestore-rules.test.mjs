@@ -378,3 +378,85 @@ test('staff must delete the matching active reservation when completing a custom
     if (active.exists()) throw new Error('active reservation pointer was not removed');
   });
 });
+
+
+test('customers cannot exceed the configured queue capacity through direct Firestore writes', async () => {
+  const customerId = 'capacity-customer-2';
+  const shopId = 'capacity-shop';
+  const customer = signedIn(customerId);
+
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const admin = context.firestore();
+    await setDoc(doc(admin, `shops/${shopId}`), {
+      ownerId: 'capacity-barber',
+      name: 'Capacity Shop',
+      city: 'Oran',
+      status: 'open',
+      queueCapacity: 1,
+      averageServiceMinutes: 20,
+    });
+    await setDoc(doc(admin, `shops/${shopId}/members/${customerId}`), {
+      uid: customerId,
+      role: 'customer',
+    });
+    await setDoc(doc(admin, 'profiles/' + customerId), profile(customerId));
+    await setDoc(doc(admin, `shops/${shopId}/meta/queue`), {
+      sequence: 1,
+      activeCount: 1,
+    });
+    await setDoc(doc(admin, `shops/${shopId}/reservations/capacity-first`), {
+      shopId,
+      customerId: 'capacity-customer-1',
+      status: 'waiting',
+    });
+    await setDoc(doc(admin, 'activeReservations/capacity-customer-1'), {
+      shopId,
+      reservationId: 'capacity-first',
+      customerId: 'capacity-customer-1',
+    });
+  });
+
+  const profileRef = doc(customer, `profiles/${customerId}`);
+  const memberRef = doc(customer, `shops/${shopId}/members/${customerId}`);
+  const shopRef = doc(customer, `shops/${shopId}`);
+  const activeRef = doc(customer, `activeReservations/${customerId}`);
+  const queueRef = doc(customer, `shops/${shopId}/meta/queue`);
+  const reservationRef = doc(collection(customer, `shops/${shopId}/reservations`));
+
+  await assertFails(runTransaction(customer, async (tx) => {
+    const profileSnap = await tx.get(profileRef);
+    const memberSnap = await tx.get(memberRef);
+    const shopSnap = await tx.get(shopRef);
+    const activeSnap = await tx.get(activeRef);
+    const queueSnap = await tx.get(queueRef);
+    if (!profileSnap.exists() || !memberSnap.exists() || !shopSnap.exists() ||
+        activeSnap.exists() || !queueSnap.exists()) {
+      throw new Error('reservation precondition failed');
+    }
+
+    tx.set(reservationRef, {
+      shopId,
+      customerId,
+      customerName: 'Test User',
+      customerPhone: '+213551234567',
+      queueNumber: 2,
+      status: 'waiting',
+      source: 'remote',
+      estimatedWaitMinutes: 20,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    tx.set(activeRef, {
+      shopId,
+      reservationId: reservationRef.id,
+      customerId,
+      createdAt: serverTimestamp(),
+    });
+    tx.update(queueRef, {
+      sequence: 2,
+      activeCount: 2,
+      lastReservationId: reservationRef.id,
+      updatedAt: serverTimestamp(),
+    });
+  }));
+});
