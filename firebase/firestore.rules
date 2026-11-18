@@ -262,7 +262,9 @@ service cloud.firestore {
           )
           && (
             request.resource.data.status in ['completed', 'cancelled', 'skipped']
-              ? getAfter(metaPath(shopId)).data.lastTransitionReservationId == reservationId
+              ? (resource.data.customerId == null
+                  || !existsAfter(activePath(resource.data.customerId)))
+                && getAfter(metaPath(shopId)).data.lastTransitionReservationId == reservationId
                 && getAfter(metaPath(shopId)).data.activeCount == get(metaPath(shopId)).data.activeCount - 1
               : getAfter(metaPath(shopId)).data.activeCount == get(metaPath(shopId)).data.activeCount
           );
