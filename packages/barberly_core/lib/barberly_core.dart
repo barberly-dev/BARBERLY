@@ -8,6 +8,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'notifications.dart';
 import 'spark_backend.dart';
 
 const _ink = Color(0xFF171717);
@@ -1483,6 +1484,39 @@ class _CustomerShopPage extends StatefulWidget {
 
 class _CustomerShopPageState extends State<_CustomerShopPage> {
   bool _busy = false;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>?
+      _activeReservationSubscription;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(BarberlyNotificationService.instance.initialize());
+    final activeRef = FirebaseFirestore.instance
+        .collection('activeReservations')
+        .doc(widget.user.uid);
+    _activeReservationSubscription = activeRef.snapshots().listen((snapshot) {
+      final active = snapshot.data();
+      final reservationId = active?['reservationId'] as String?;
+      if (reservationId == null || reservationId.isEmpty) {
+        unawaited(
+            BarberlyNotificationService.instance.stopCustomerReservationWatch());
+        return;
+      }
+      unawaited(BarberlyNotificationService.instance.watchCustomerReservation(
+        uid: widget.user.uid,
+        shopId: widget.shopId,
+        reservationId: reservationId,
+      ));
+    });
+  }
+
+  @override
+  void dispose() {
+    _activeReservationSubscription?.cancel();
+    unawaited(
+        BarberlyNotificationService.instance.stopCustomerReservationWatch());
+    super.dispose();
+  }
   Future<void> _reserve() async {
     setState(() => _busy = true);
     try {
@@ -1810,6 +1844,19 @@ class _BarberShopHome extends StatefulWidget {
 
 class _BarberShopHomeState extends State<_BarberShopHome> {
   int _tab = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(
+        BarberlyNotificationService.instance.watchBarberBookings(widget.shopId));
+  }
+
+  @override
+  void dispose() {
+    unawaited(BarberlyNotificationService.instance.stopBarberWatch());
+    super.dispose();
+  }
   @override
   Widget build(BuildContext context) {
     final ref =
