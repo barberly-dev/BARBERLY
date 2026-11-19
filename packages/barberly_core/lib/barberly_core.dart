@@ -1702,17 +1702,18 @@ class _CustomerShopPageState extends State<_CustomerShopPage> {
                           ),
                         ],
                         const SizedBox(height: 18),
-                        Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceAround,
-                            children: [
-                              _Metric(
-                                  value: reservation['estimatedWaitMinutes']
-                                      .toString(),
-                                  label: 'دقيقة انتظار تقريباً'),
-                              _Metric(
-                                  value: _statusLabel(status),
-                                  label: 'حالة الدور'),
-                            ]),
+                        _CustomerQueuePosition(
+                          shopId: widget.shopId,
+                          queueNumber:
+                              (reservation['queueNumber'] as num?)?.toInt() ?? 0,
+                          serviceMinutes:
+                              (shop['averageServiceMinutes'] as num?)?.toInt() ?? 20,
+                          status: status,
+                        ),
+                        const SizedBox(height: 12),
+                        _Metric(
+                            value: _statusLabel(status),
+                            label: 'حالة الدور'),
                         const SizedBox(height: 18),
                         ClipRRect(
                           borderRadius: BorderRadius.circular(8),
@@ -2315,42 +2316,71 @@ class _InvitationsTabState extends State<_InvitationsTab> {
   }
 }
 
-class _ShopSettingsTab extends StatelessWidget {
+class _ShopSettingsTab extends StatefulWidget {
   const _ShopSettingsTab({required this.shopId, required this.shop});
   final String shopId;
   final Map<String, dynamic> shop;
   @override
+  State<_ShopSettingsTab> createState() => _ShopSettingsTabState();
+}
+
+class _ShopSettingsTabState extends State<_ShopSettingsTab> {
+  late final TextEditingController _duration = TextEditingController(
+      text: ((widget.shop['averageServiceMinutes'] as num?)?.toInt() ?? 20).toString());
+  bool _savingDuration = false;
+
+  @override
+  void dispose() {
+    _duration.dispose();
+    super.dispose();
+  }
+
+  Future<void> _saveDuration() async {
+    final minutes = int.tryParse(_duration.text.trim());
+    if (minutes == null || minutes < 5 || minutes > 120) {
+      _showMessage(context, 'أدخل مدة صحيحة بين 5 و120 دقيقة.');
+      return;
+    }
+    setState(() => _savingDuration = true);
+    try {
+      await SparkBackend.setAverageServiceMinutes(
+        uid: FirebaseAuth.instance.currentUser!.uid,
+        shopId: widget.shopId,
+        minutes: minutes,
+      );
+      if (mounted) _showMessage(context, 'تم تحديث مدة الحلاقة، وسيُعاد حساب انتظار الزبائن.');
+    } catch (e) {
+      if (mounted) _showMessage(context, _friendlyError(e));
+    } finally {
+      if (mounted) setState(() => _savingDuration = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final open = shop['status'] == 'open';
+    final open = widget.shop['status'] == 'open';
     return ListView(padding: const EdgeInsets.all(20), children: [
       Text('إعدادات المحل', style: Theme.of(context).textTheme.headlineSmall),
       const SizedBox(height: 16),
       _InfoCard(
           icon: Icons.storefront_outlined,
-          title: shop['name'] as String? ?? 'محل الحلاقة',
-          body: shop['city'] as String? ?? '—'),
+          title: widget.shop['name'] as String? ?? 'محل الحلاقة',
+          body: widget.shop['city'] as String? ?? '—'),
       const SizedBox(height: 12),
       Card(
           child: Padding(
               padding: const EdgeInsets.all(18),
               child: Row(children: [
-                Icon(
-                    open
-                        ? Icons.store_mall_directory_outlined
-                        : Icons.pause_circle_outline,
-                    color: _gold,
-                    size: 28),
+                Icon(open ? Icons.store_mall_directory_outlined : Icons.pause_circle_outline,
+                    color: _gold, size: 28),
                 const SizedBox(width: 12),
                 Expanded(
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                      Text(open ? 'المحل مفتوح' : 'المحل مغلق',
-                          style: const TextStyle(
-                              color: _ink, fontWeight: FontWeight.w800)),
-                      const Text('التحكم في استقبال الحجوزات الجديدة',
-                          style: TextStyle(fontSize: 12)),
-                    ])),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(open ? 'المحل مفتوح' : 'المحل مغلق',
+                      style: const TextStyle(color: _ink, fontWeight: FontWeight.w800)),
+                  const Text('التحكم في استقبال الحجوزات الجديدة',
+                      style: TextStyle(fontSize: 12)),
+                ])),
                 Switch(
                   value: open,
                   activeThumbColor: _gold,
@@ -2358,23 +2388,181 @@ class _ShopSettingsTab extends StatelessWidget {
                     try {
                       await SparkBackend.setShopStatus(
                         uid: FirebaseAuth.instance.currentUser!.uid,
-                        shopId: shopId,
+                        shopId: widget.shopId,
                         status: value ? 'open' : 'closed',
                       );
                     } catch (e) {
-                      if (context.mounted)
-                        _showMessage(context, _friendlyError(e));
+                      if (context.mounted) _showMessage(context, _friendlyError(e));
                     }
                   },
                 ),
               ]))),
       const SizedBox(height: 12),
+      Card(
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Row(children: [
+              Icon(Icons.timer_outlined, color: _gold),
+              SizedBox(width: 9),
+              Text('مدة الحلاقة المتوسطة',
+                  style: TextStyle(color: _ink, fontWeight: FontWeight.w800)),
+            ]),
+            const SizedBox(height: 8),
+            const Text('هذه المدة تُستخدم لحساب وقت انتظار الزبائن.',
+                style: TextStyle(fontSize: 12)),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _duration,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'المدة بالدقائق',
+                suffixText: 'دقيقة',
+                prefixIcon: Icon(Icons.schedule_rounded),
+              ),
+            ),
+            const SizedBox(height: 12),
+            FilledButton(
+              onPressed: _savingDuration ? null : _saveDuration,
+              child: _savingDuration ? const _ButtonLoader() : const Text('حفظ مدة الحلاقة'),
+            ),
+          ]),
+        ),
+      ),
+      const SizedBox(height: 12),
       const _InfoCard(
           icon: Icons.lock_outline,
           title: 'خصوصية المحل',
-          body:
-              'لا يظهر محلك في دليل عام. لا يستطيع الزبائن الانضمام إلا باستخدام دعوة صالحة تصدرها أنت.'),
+          body: 'لا يظهر محلك في دليل عام. لا يستطيع الزبائن الانضمام إلا باستخدام دعوة صالحة تصدرها أنت.'),
     ]);
+  }
+}
+
+class _CustomerQueuePosition extends StatelessWidget {
+  const _CustomerQueuePosition({
+    required this.shopId,
+    required this.queueNumber,
+    required this.serviceMinutes,
+    required this.status,
+  });
+  final String shopId;
+  final int queueNumber;
+  final int serviceMinutes;
+  final String status;
+
+  @override
+  Widget build(BuildContext context) {
+    final publicQueue = FirebaseFirestore.instance
+        .collection('shops')
+        .doc(shopId)
+        .collection('publicQueue')
+        .where('status', whereIn: activeReservationStatuses)
+        .limit(100);
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: publicQueue.snapshots(),
+      builder: (context, snapshot) {
+        if (!snapshot.hasData) {
+          return const Padding(
+            padding: EdgeInsets.symmetric(vertical: 12),
+            child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+          );
+        }
+        final ahead = snapshot.data!.docs.where((doc) {
+          final data = doc.data();
+          final number = (data['queueNumber'] as num?)?.toInt() ?? 0;
+          return number > 0 && number < queueNumber &&
+              activeReservationStatuses.contains(data['status']);
+        }).length;
+        final estimate = ahead * serviceMinutes;
+        return Column(children: [
+          Row(children: [
+            Expanded(child: _Metric(
+              value: ahead.toString(),
+              label: 'زبائن قبلك',
+            )),
+            Expanded(child: _Metric(
+              value: '$estimate د',
+              label: 'الانتظار المتوقع',
+            )),
+          ]),
+          const SizedBox(height: 12),
+          _QueueCountdown(
+            estimatedMinutes: estimate,
+            active: status == 'waiting',
+          ),
+        ]);
+      },
+    );
+  }
+}
+
+class _QueueCountdown extends StatefulWidget {
+  const _QueueCountdown({required this.estimatedMinutes, required this.active});
+  final int estimatedMinutes;
+  final bool active;
+  @override
+  State<_QueueCountdown> createState() => _QueueCountdownState();
+}
+
+class _QueueCountdownState extends State<_QueueCountdown> {
+  Timer? _ticker;
+  late DateTime _finishAt;
+
+  @override
+  void initState() {
+    super.initState();
+    _reset();
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  void _reset() {
+    _finishAt = DateTime.now().add(Duration(minutes: widget.estimatedMinutes));
+  }
+
+  @override
+  void didUpdateWidget(covariant _QueueCountdown oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.estimatedMinutes != widget.estimatedMinutes ||
+        oldWidget.active != widget.active) {
+      _reset();
+    }
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.active) {
+      return Text(
+        widget.estimatedMinutes == 0 ? 'دورك وصل، الحلاق يناديك!' : 'تحديث وقت الانتظار حسب حالة الطابور',
+        style: const TextStyle(color: _muted, fontSize: 12, fontWeight: FontWeight.w700),
+      );
+    }
+    final seconds = _finishAt.difference(DateTime.now()).inSeconds;
+    final remaining = seconds > 0 ? seconds : 0;
+    final minutesText = (remaining ~/ 60).toString().padLeft(2, '0');
+    final secondsText = (remaining % 60).toString().padLeft(2, '0');
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 16),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8F1E3),
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: _gold.withValues(alpha: 0.45)),
+      ),
+      child: Column(children: [
+        const Text('الوقت المتبقي تقريباً', style: TextStyle(color: _muted, fontSize: 12)),
+        const SizedBox(height: 5),
+        Text('$minutesText:$secondsText',
+          style: const TextStyle(color: _ink, fontSize: 30, fontWeight: FontWeight.w900, fontFeatures: [FontFeature.tabularFigures()])),
+      ]),
+    );
   }
 }
 
