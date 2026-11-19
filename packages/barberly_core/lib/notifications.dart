@@ -1,0 +1,209 @@
+import 'dart:async';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+
+/// Local, Spark-compatible alerts for live queue events.
+///
+/// These listeners run while the corresponding app process is active. True
+/// push delivery while the app is backgrounded or terminated requires a
+/// trusted server sender (for example FCM + Cloud Functions).
+class BarberlyNotificationService {
+  BarberlyNotificationService._();
+
+  static final BarberlyNotificationService instance =
+      BarberlyNotificationService._();
+
+  static const _bookingChannel = 'barberly_new_bookings';
+  static const _callChannel = 'barberly_customer_calls';
+
+  final FlutterLocalNotificationsPlugin _plugin =
+      FlutterLocalNotificationsPlugin();
+
+  bool _initialized = false;
+  String? _barberShopId;
+  String? _customerReservationKey;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>?
+      _barberQueueSubscription;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>?
+      _customerReservationSubscription;
+
+  Future<void> initialize() async {
+    if (_initialized) return;
+    const settings = InitializationSettings(
+      android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+    );
+    await _plugin.initialize(settings);
+    final android = _plugin.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+    await android?.requestNotificationsPermission();
+    _initialized = true;
+  }
+
+  Future<void> watchBarberBookings(String shopId) async {
+    await initialize();
+    if (_barberShopId == shopId && _barberQueueSubscription != null) return;
+    await _barberQueueSubscription?.cancel();
+    _barberShopId = shopId;
+    var firstSnapshot = true;
+
+    final query = FirebaseFirestore.instance
+        .collection('shops')
+        .doc(shopId)
+        .collection('reservations')
+        .where('status', whereIn: const ['waiting', 'called', 'serving']);
+
+    _barberQueueSubscription = query.snapshots().listen((snapshot) {
+      if (firstSnapshot) {
+        firstSnapshot = false;
+        return;
+      }
+      for (final change in snapshot.docChanges) {
+        if (change.type != DocumentChangeType.added) continue;
+        final data = change.doc.data();
+        if (data['source'] == 'walk_in') continue;
+        final number = data['queueNumber'] ?? '—';
+        final customer = (data['customerName'] as String?)?.trim();
+        unawaited(_show(
+          id: _notificationId(),
+          title: 'حجز جديد في BARBERLY',
+          body: customer == null || customer.isEmpty
+              ? 'الزبون حجز الدور رقم $number'
+              : '$customer حجز الدور رقم $number',
+          channelId: _bookingChannel,
+          channelName: 'الحجوزات الجديدة',
+          channelDescription: 'تنبيه الحلاق عند وصول حجز جديد من زبون',
+          importance: Importance.high,
+          priority: Priority.high,
+        ));
+      }
+    });
+  }
+
+  Future<void> watchCustomerReservation({
+    required String uid,
+    required String shopId,
+    required String reservationId,
+  }) async {
+    await initialize();
+    final key = '$uid/$shopId/$reservationId';
+    if (_customerReservationKey == key &&
+        _customerReservationSubscription != null) {
+      return;
+    }
+    await _customerReservationSubscription?.cancel();
+    _customerReservationKey = key;
+    var previousStatus = '';
+
+    _customerReservationSubscription = FirebaseFirestore.instance
+        .collection('shops')
+        .doc(shopId)
+        .collection('reservations')
+        .doc(reservationId)
+        .snapshots()
+        .listen((snapshot) {
+      if (!snapshot.exists) return;
+      final data = snapshot.data() ?? {};
+      final status = data['status'] as String? ?? 'waiting';
+      if (previousStatus.isEmpty) {
+        previousStatus = status;
+        return;
+      }
+      if (status == previousStatus) return;
+      previousStatus = status;
+
+      final number = data['queueNumber'] ?? '—';
+      if (status == 'called') {
+        unawaited(_show(
+          id: _notificationId(),
+          title: 'حان دورك! ✂️',
+          body: 'الحلاق يناديك الآن. دورك رقم $number، تفضل إلى الكرسي.',
+          channelId: _callChannel,
+          channelName: 'نداء الحلاق',
+          channelDescription: 'رنين مميز عندما يناديك الحلاق',
+          importance: Importance.max,
+          priority: Priority.max,
+          sound: const RawResourceAndroidNotificationSound('barber_call'),
+          vibrationPattern: Int64List.fromList(
+              const [0, 350, 180, 350, 180, 650]),
+        ));
+      } else if (status == 'serving') {
+        unawaited(_show(
+          id: _notificationId(),
+          title: 'بدأت خدمتك',
+          body: 'الحلاق بدأ خدمتك. نتمنى لك حلاقة موفقة!',
+          channelId: _bookingChannel,
+          channelName: 'تحديثات الدور',
+          channelDescription: 'تحديثات حالة الحجز',
+          importance: Importance.high,
+          priority: Priority.high,
+        ));
+      } else if (status == 'completed') {
+        unawaited(_show(
+          id: _notificationId(),
+          title: 'شكراً لزيارتك 💈',
+          body: 'اكتملت خدمتك. ننتظرك مرة أخرى في BARBERLY.',
+          channelId: _bookingChannel,
+          channelName: 'تحديثات الدور',
+          channelDescription: 'تحديثات حالة الحجز',
+          importance: Importance.defaultImportance,
+          priority: Priority.defaultPriority,
+        ));
+      }
+    });
+  }
+
+  Future<void> stopCustomerReservationWatch() async {
+    await _customerReservationSubscription?.cancel();
+    _customerReservationSubscription = null;
+    _customerReservationKey = null;
+  }
+
+  Future<void> stopBarberWatch() async {
+    await _barberQueueSubscription?.cancel();
+    _barberQueueSubscription = null;
+    _barberShopId = null;
+  }
+
+  Future<void> _show({
+    required int id,
+    required String title,
+    required String body,
+    required String channelId,
+    required String channelName,
+    required String channelDescription,
+    required Importance importance,
+    required Priority priority,
+    AndroidNotificationSound? sound,
+    Int64List? vibrationPattern,
+  }) async {
+    try {
+      await initialize();
+      await _plugin.show(
+        id,
+        title,
+        body,
+        NotificationDetails(
+          android: AndroidNotificationDetails(
+            channelId,
+            channelName,
+            channelDescription: channelDescription,
+            importance: importance,
+            priority: priority,
+            sound: sound,
+            playSound: true,
+            enableVibration: true,
+            vibrationPattern: vibrationPattern,
+            category: AndroidNotificationCategory.message,
+          ),
+        ),
+      );
+    } catch (_) {
+      // Notification permission or channel restrictions must never break
+      // booking and queue operations.
+    }
+  }
+
+  int _notificationId() =>
+      DateTime.now().microsecondsSinceEpoch.remainder(2147483647);
+}
