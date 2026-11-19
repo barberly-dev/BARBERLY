@@ -12,11 +12,11 @@ The first release is Arabic-only and RTL-first.
 ## 2. Access and onboarding
 
 ### Customer
-- Register using full name and phone number.
-- Phone ownership is not considered verified until an OTP or equivalent verification is implemented.
+- Register with email and password, then verify the email address before using shop or queue features.
+- Collect full name and Algerian phone number as contact details; phone OTP is not part of the current sign-in flow.
 - Join a shop only by scanning a private invitation QR from the barber.
 - No public shop search, directory, map, or recommendations.
-- Customer account may support multiple shop memberships in the data model, but the first UI should not imply multi-shop support until product behavior is finalized.
+- The current MVP profile is linked to one shop at a time; multi-shop membership is not exposed in the current UI.
 
 ### Shop
 - Barber creates a shop profile and configures staff count.

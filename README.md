@@ -15,7 +15,7 @@ There is no public shop directory or map. A customer can join only with a time-l
 - apps/customer — customer Flutter app.
 - apps/barber — barber Flutter app.
 - packages/barberly_core — shared UI and Firebase client integration.
-- functions — trusted queue and invitation operations.
+- functions — legacy callable backend retained for emulator tests and future migration; not used by the current Spark-first Android production path.
 - firebase — Firestore security rules.
 - docs — architecture and setup notes.
 
@@ -25,4 +25,4 @@ Follow docs/FIREBASE_SETUP.md. The Android APK workflow requires repository vari
 
 ## Build
 
-GitHub Actions runs Dart formatting, Flutter analysis and tests, Cloud Functions TypeScript checks, then creates ABI-split optimized Release APKs for both applications. Each APK artifact contains arm64-v8a, armeabi-v7a and x86_64 variants.
+GitHub Actions checks Dart formatting without modifying source, runs Flutter analysis and tests plus Cloud Functions emulator/security tests, then creates ABI-split optimized Release APKs for both applications. Firebase deployment is not part of CI. Each APK artifact contains arm64-v8a, armeabi-v7a and x86_64 variants.

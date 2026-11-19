@@ -57,6 +57,7 @@ The live queue requires internet access. The app must show connectivity/errors c
 ## Release approach
 
 - Keep Firebase Spark selected; do not link a billing account.
-- Deploy Firestore rules only after emulator tests pass.
+- CI validates Firestore rules with emulators only; it never deploys Firebase resources.
+- Any future rules deployment requires explicit owner approval. Cloud Functions deployment also requires a separately approved Blaze billing change.
 - Build ABI-split APKs through GitHub Actions.
 - Production signing requires the owner's stable keystore; test-signed artifacts are not production-update compatible.

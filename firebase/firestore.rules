@@ -127,7 +127,7 @@ service cloud.firestore {
         ])
         && (
           !request.resource.data.diff(resource.data).affectedKeys().hasAny(['shopId', 'shopName'])
-          || validShopLink(uid)
+          || (!('shopId' in resource.data) && validShopLink(uid))
         );
       allow delete: if false;
     }
@@ -167,6 +167,7 @@ service cloud.firestore {
             (request.resource.data.role == 'customer'
               && request.resource.data.invitationId is string
               && getAfter(profilePath(memberId)).data.role == 'customer'
+              && !('shopId' in get(profilePath(memberId)).data)
               && getAfter(profilePath(memberId)).data.shopId == shopId
               && getAfter(invitationPath(shopId, request.resource.data.invitationId)).data.used == true
               && getAfter(invitationPath(shopId, request.resource.data.invitationId)).data.usedBy == memberId)
@@ -193,6 +194,8 @@ service cloud.firestore {
             'shopId', 'shopName', 'createdBy', 'createdAt', 'expiresAt', 'used'
           ]);
         allow update: if signedIn()
+          && get(profilePath(request.auth.uid)).data.role == 'customer'
+          && !('shopId' in get(profilePath(request.auth.uid)).data)
           && resource.data.used == false
           && resource.data.expiresAt > request.time
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([

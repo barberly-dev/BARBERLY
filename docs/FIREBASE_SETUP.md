@@ -31,7 +31,7 @@ BARBERLY production currently targets the Firebase Spark plan and does not deplo
 
 The app does not use Phone Auth or SMS. The phone number is required profile/contact information only. Users must verify their email before profile, shop, invitation, or queue operations are allowed.
 
-The production deployment workflow can be started manually and also runs on changes to the Firestore rules or Firebase deployment configuration on `main`. It runs the emulator security tests and TypeScript checks, then deploys **Firestore rules only** with the existing GitHub Actions service-account secret. It does not deploy Cloud Functions, enable paid Google APIs, link a billing account, create a Release, or create a Tag.
+The GitHub Actions workflow at `.github/workflows/firebase-deploy.yml` is validation-only despite its legacy filename. It runs the TypeScript build and Auth/Firestore/Functions emulator tests on relevant changes or manual dispatch. It does not authenticate to Google Cloud, read a service-account secret, deploy Firestore rules, deploy Cloud Functions, or change billing. No Firebase resource is deployed by CI. Any future production deployment requires explicit approval from the project owner and a separate, deliberate operation.
 
 Cloud Functions source under `functions/` is retained for local emulator tests and future optional server-side work. It is not called by the production Android apps. Firebase documents that deploying Cloud Functions requires the Blaze plan and a billing account; do not upgrade the project unless the owner explicitly changes the no-billing requirement.
 
@@ -68,4 +68,4 @@ The signing key is separate from Firebase credentials. Do not enable billing or 
 
 ## 5. APK size and deployment boundaries
 
-The workflow builds optimized ABI-split Release APKs. Install only the APK matching the phone CPU; most modern Android phones use arm64-v8a. The workflow does not publish a GitHub Release or deploy Firestore Rules / Cloud Functions. Firebase deployment remains a separately approved step and may require the Blaze billing plan.
+The workflow builds optimized ABI-split Release APKs. Install only the APK matching the phone CPU; most modern Android phones use arm64-v8a. CI does not publish a GitHub Release or Tag and does not deploy Firestore Rules or Cloud Functions. Firebase deployment remains disabled unless the project owner explicitly approves a separate deployment.

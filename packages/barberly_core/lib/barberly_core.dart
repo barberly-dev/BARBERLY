@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -20,6 +22,13 @@ const activeReservationStatuses = <String>['waiting', 'called', 'serving'];
 /// Returns true at the exact expiry millisecond, matching the trusted backend.
 bool isInvitationExpired(int expiresAtMillis, {int? nowMillis}) =>
     expiresAtMillis <= (nowMillis ?? DateTime.now().millisecondsSinceEpoch);
+
+/// Returns a non-negative delay until an invitation should be hidden locally.
+Duration invitationExpiryDelay(int expiresAtMillis, {int? nowMillis}) {
+  final remaining =
+      expiresAtMillis - (nowMillis ?? DateTime.now().millisecondsSinceEpoch);
+  return Duration(milliseconds: remaining > 0 ? remaining : 0);
+}
 
 /// Normalizes Algerian local and international phone number input to E.164.
 String normalizeAlgerianPhone(String input) {
@@ -2074,11 +2083,21 @@ class _InvitationsTabState extends State<_InvitationsTab> {
   int? _expiresAt;
   bool _busy = false;
   String? _error;
+  Timer? _expiryTimer;
+
+  @override
+  void dispose() {
+    _expiryTimer?.cancel();
+    super.dispose();
+  }
+
   Future<void> _generate() async {
+    _expiryTimer?.cancel();
     setState(() {
       _busy = true;
       _error = null;
       _token = null;
+      _expiresAt = null;
     });
     try {
       final result = await SparkBackend.createInvitation(
@@ -2087,10 +2106,16 @@ class _InvitationsTabState extends State<_InvitationsTab> {
         shopName: widget.shopName,
       );
       if (!mounted) return;
+      final expiresAt = (result['expiresAtMillis'] as num?)?.toInt();
       setState(() {
         _token = result['token'] as String?;
-        _expiresAt = (result['expiresAtMillis'] as num?)?.toInt();
+        _expiresAt = expiresAt;
       });
+      if (expiresAt != null) {
+        _expiryTimer = Timer(invitationExpiryDelay(expiresAt), () {
+          if (mounted) setState(() {});
+        });
+      }
     } catch (e) {
       if (mounted) setState(() => _error = _friendlyError(e));
     } finally {

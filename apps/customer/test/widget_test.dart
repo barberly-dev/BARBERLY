@@ -12,6 +12,14 @@ void main() {
     expect(isInvitationExpired(999, nowMillis: 1000), isTrue);
   });
 
+  test('invitation expiry refresh delay is never negative', () {
+    expect(
+      invitationExpiryDelay(2000, nowMillis: 1000),
+      const Duration(milliseconds: 1000),
+    );
+    expect(invitationExpiryDelay(999, nowMillis: 1000), Duration.zero);
+  });
+
   test('normalizes Algerian phone numbers to E.164', () {
     expect(normalizeAlgerianPhone('0551 23 45 67'), '+213551234567');
     expect(normalizeAlgerianPhone('213551234567'), '+213551234567');

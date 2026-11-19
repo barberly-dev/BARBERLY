@@ -1,4 +1,4 @@
-name: Deploy Firebase Firestore Rules (Spark)
+name: Firebase Rules Emulator Validation (No Deployment)
 
 on:
   push:
@@ -6,6 +6,13 @@ on:
     paths:
       - 'firebase/firestore.rules'
       - 'firebase.json'
+      - 'functions/**'
+      - '.github/workflows/firebase-deploy.yml'
+  pull_request:
+    paths:
+      - 'firebase/firestore.rules'
+      - 'firebase.json'
+      - 'functions/**'
       - '.github/workflows/firebase-deploy.yml'
   workflow_dispatch:
 
@@ -13,12 +20,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: barberly-firebase-deploy
-  cancel-in-progress: false
+  group: barberly-firebase-rules-validation
+  cancel-in-progress: true
 
 jobs:
-  deploy:
-    name: Test backend and deploy Firestore rules
+  validate:
+    name: Build backend and run emulator tests (no deployment)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -47,16 +54,5 @@ jobs:
       - name: Install Firebase CLI
         run: npm install --global firebase-tools@15.36.0
 
-      - name: Run backend and Firestore rules tests
+      - name: Run backend and Firestore rules tests (emulators only)
         run: firebase --config ../firebase.json emulators:exec --only auth,firestore,functions --project demo-barberly-rules "npm test"
-
-      - name: Authenticate to Google Cloud using repository secret
-        id: auth
-        uses: google-github-actions/auth@v2
-        with:
-          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_BARBERLY_1F089 }}
-          create_credentials_file: true
-          export_environment_variables: true
-
-      - name: Deploy Firestore rules only (Spark-compatible)
-        run: firebase deploy --only firestore:rules --project barberly-1f089 --non-interactive

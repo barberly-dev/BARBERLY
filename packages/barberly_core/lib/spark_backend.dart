@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 
 /// Spark-compatible client operations. Every write is guarded by Firestore
 /// security rules and grouped into transactions where queue state changes.
@@ -104,7 +105,17 @@ class SparkBackend {
 
     await _db.runTransaction((tx) async {
       final profile = await tx.get(profileRef);
-      final invitation = await tx.get(invitationRef);
+      late final DocumentSnapshot<Map<String, dynamic>> invitation;
+      try {
+        invitation = await tx.get(invitationRef);
+      } on FirebaseException catch (error) {
+        if (error.code == 'permission-denied') {
+          throw StateError(
+            'انتهت صلاحية رمز الدعوة أو سبق استعماله. اطلب رمزاً جديداً من الحلاق.',
+          );
+        }
+        rethrow;
+      }
       if (!profile.exists || profile.data()?['role'] != 'customer') {
         throw StateError('يجب استخدام حساب زبون للانضمام.');
       }
@@ -115,12 +126,8 @@ class SparkBackend {
         throw StateError('رمز الدعوة غير صالح.');
       }
       final invite = invitation.data()!;
-      final expiry = invite['expiresAt'];
-      if (invite['used'] == true ||
-          expiry is! Timestamp ||
-          expiry.millisecondsSinceEpoch <=
-              DateTime.now().millisecondsSinceEpoch) {
-        throw StateError('انتهت صلاحية رمز الدعوة أو تم استعماله.');
+      if (invite['used'] == true || invite['expiresAt'] is! Timestamp) {
+        throw StateError('رمز الدعوة غير صالح. اطلب رمزاً جديداً من الحلاق.');
       }
       tx.set(memberRef, {
         'uid': uid,

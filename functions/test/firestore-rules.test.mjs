@@ -460,3 +460,89 @@ test('customers cannot exceed the configured queue capacity through direct Fires
     });
   }));
 });
+
+
+test('expired and already-used private invitations cannot be read', async () => {
+  const customerId = 'invitation-state-customer';
+  const customer = signedIn(customerId);
+  const shopId = 'invitation-state-shop';
+
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const admin = context.firestore();
+    await setDoc(doc(admin, `profiles/${customerId}`), profile(customerId));
+    await setDoc(doc(admin, `shops/${shopId}`), { ownerId: 'barber-state', name: 'State Shop' });
+    await setDoc(doc(admin, `shops/${shopId}/invitations/expired-token`), {
+      shopId,
+      used: false,
+      expiresAt: Timestamp.fromMillis(Date.now() - 60_000),
+    });
+    await setDoc(doc(admin, `shops/${shopId}/invitations/used-token`), {
+      shopId,
+      used: true,
+      expiresAt: Timestamp.fromMillis(Date.now() + 10 * 60_000),
+    });
+  });
+
+  await assertFails(getDoc(doc(customer, `shops/${shopId}/invitations/expired-token`)));
+  await assertFails(getDoc(doc(customer, `shops/${shopId}/invitations/used-token`)));
+});
+
+test('a customer already linked to a shop cannot redeem another shop invitation through direct writes', async () => {
+  const customerId = 'already-linked-customer';
+  const targetShopId = 'second-shop';
+  const token = 'second-shop-private-token-0123456789';
+  const customer = signedIn(customerId);
+
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const admin = context.firestore();
+    await setDoc(doc(admin, `profiles/${customerId}`), {
+      ...profile(customerId),
+      shopId: 'first-shop',
+      shopName: 'First Shop',
+    });
+    await setDoc(doc(admin, 'shops/first-shop'), { ownerId: 'first-owner', name: 'First Shop' });
+    await setDoc(doc(admin, `shops/first-shop/members/${customerId}`), {
+      uid: customerId,
+      role: 'customer',
+      invitationId: 'original-invitation',
+    });
+    await setDoc(doc(admin, `shops/${targetShopId}`), {
+      ownerId: 'second-owner',
+      name: 'Second Shop',
+    });
+    await setDoc(doc(admin, `shops/${targetShopId}/invitations/${token}`), {
+      shopId: targetShopId,
+      shopName: 'Second Shop',
+      createdBy: 'second-owner',
+      createdAt: Timestamp.fromMillis(Date.now() - 1_000),
+      expiresAt: Timestamp.fromMillis(Date.now() + 10 * 60_000),
+      used: false,
+    });
+  });
+
+  const profileRef = doc(customer, `profiles/${customerId}`);
+  const memberRef = doc(customer, `shops/${targetShopId}/members/${customerId}`);
+  const invitationRef = doc(customer, `shops/${targetShopId}/invitations/${token}`);
+
+  await assertFails(runTransaction(customer, async (tx) => {
+    const currentProfile = await tx.get(profileRef);
+    if (!currentProfile.exists()) throw new Error('missing customer profile');
+    tx.set(memberRef, {
+      uid: customerId,
+      role: 'customer',
+      displayName: 'Test User',
+      invitationId: token,
+      joinedAt: serverTimestamp(),
+    });
+    tx.update(invitationRef, {
+      used: true,
+      usedBy: customerId,
+      usedAt: serverTimestamp(),
+    });
+    tx.update(profileRef, {
+      shopId: targetShopId,
+      shopName: 'Second Shop',
+      updatedAt: serverTimestamp(),
+    });
+  }));
+});
