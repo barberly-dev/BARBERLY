@@ -148,9 +148,14 @@ service cloud.firestore {
         && getAfter(metaPath(shopId)).data.activeCount == 0;
       allow update: if isStaff(shopId)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'status', 'updatedAt', 'updatedBy'
+          'status', 'averageServiceMinutes', 'updatedAt', 'updatedBy'
         ])
-        && request.resource.data.status in ['open', 'closed']
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['status'])
+          || request.resource.data.status in ['open', 'closed'])
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['averageServiceMinutes'])
+          || (request.resource.data.averageServiceMinutes is int
+            && request.resource.data.averageServiceMinutes >= 5
+            && request.resource.data.averageServiceMinutes <= 120))
         && request.resource.data.updatedBy == request.auth.uid;
       allow delete: if false;
 
@@ -225,6 +230,23 @@ service cloud.firestore {
           ])
           && (validQueueIncrement(shopId) || validQueueDecrement(shopId));
         allow delete: if false;
+      }
+
+      match /publicQueue/{reservationId} {
+        // This collection contains only queue number and status, never names or phone numbers.
+        allow get, list: if isMember(shopId);
+        allow create: if signedIn()
+          && getAfter(reservationPath(shopId, reservationId)).data.queueNumber == request.resource.data.queueNumber
+          && getAfter(reservationPath(shopId, reservationId)).data.status == request.resource.data.status
+          && request.resource.data.keys().hasOnly(['queueNumber', 'status', 'updatedAt'])
+          && (isStaff(shopId)
+            || getAfter(reservationPath(shopId, reservationId)).data.customerId == request.auth.uid);
+        allow update: if isStaff(shopId)
+          && getAfter(reservationPath(shopId, reservationId)).data.queueNumber == request.resource.data.queueNumber
+          && getAfter(reservationPath(shopId, reservationId)).data.status == request.resource.data.status
+          && request.resource.data.keys().hasOnly(['queueNumber', 'status', 'updatedAt']);
+        allow delete: if isStaff(shopId)
+          && getAfter(reservationPath(shopId, reservationId)).data.status in ['completed', 'cancelled', 'skipped'];
       }
 
       match /reservations/{reservationId} {
