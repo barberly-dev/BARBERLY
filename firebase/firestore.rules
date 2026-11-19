@@ -245,8 +245,9 @@ service cloud.firestore {
           && getAfter(reservationPath(shopId, reservationId)).data.queueNumber == request.resource.data.queueNumber
           && getAfter(reservationPath(shopId, reservationId)).data.status == request.resource.data.status
           && request.resource.data.keys().hasOnly(['queueNumber', 'status', 'updatedAt']);
-        allow delete: if isStaff(shopId)
-          && getAfter(reservationPath(shopId, reservationId)).data.status in ['completed', 'cancelled', 'skipped'];
+        allow delete: if getAfter(reservationPath(shopId, reservationId)).data.status in ['completed', 'cancelled', 'skipped']
+          && (isStaff(shopId)
+            || getAfter(reservationPath(shopId, reservationId)).data.customerId == request.auth.uid);
       }
 
       match /reservations/{reservationId} {
