@@ -159,6 +159,7 @@ class SparkBackend {
     final activeRef = _db.collection('activeReservations').doc(uid);
     final metaRef = shopRef.collection('meta').doc('queue');
     final reservationRef = shopRef.collection('reservations').doc();
+    final publicQueueRef = shopRef.collection('publicQueue').doc(reservationRef.id);
     var queueNumber = 0;
     var waitMinutes = 0;
 
@@ -202,11 +203,21 @@ class SparkBackend {
         'createdAt': FieldValue.serverTimestamp(),
         'updatedAt': FieldValue.serverTimestamp(),
       });
+      tx.set(publicQueueRef, {
+        'queueNumber': queueNumber,
+        'status': 'waiting',
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
       tx.set(activeRef, {
         'shopId': shopId,
         'reservationId': reservationRef.id,
         'customerId': uid,
         'createdAt': FieldValue.serverTimestamp(),
+      });
+      tx.set(publicQueueRef, {
+        'queueNumber': queueNumber,
+        'status': 'waiting',
+        'updatedAt': FieldValue.serverTimestamp(),
       });
       tx.update(metaRef, {
         'sequence': queueNumber,
@@ -232,6 +243,7 @@ class SparkBackend {
     final memberRef = shopRef.collection('members').doc(uid);
     final metaRef = shopRef.collection('meta').doc('queue');
     final reservationRef = shopRef.collection('reservations').doc();
+    final publicQueueRef = shopRef.collection('publicQueue').doc(reservationRef.id);
 
     await _db.runTransaction((tx) async {
       final member = await tx.get(memberRef);
@@ -294,6 +306,7 @@ class SparkBackend {
         shopRef.collection('reservations').doc(reservationId);
     final memberRef = shopRef.collection('members').doc(uid);
     final metaRef = shopRef.collection('meta').doc('queue');
+    final publicQueueRef = shopRef.collection('publicQueue').doc(reservationId);
 
     await _db.runTransaction((tx) async {
       final reservation = await tx.get(reservationRef);
@@ -328,6 +341,15 @@ class SparkBackend {
       final active = terminal && activeRef != null
           ? await tx.get(activeRef)
           : null;
+      if (terminal) {
+        tx.delete(publicQueueRef);
+      } else {
+        tx.set(publicQueueRef, {
+          'queueNumber': data['queueNumber'],
+          'status': nextStatus,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      }
       tx.update(reservationRef, {
         'status': nextStatus,
         'updatedAt': FieldValue.serverTimestamp(),
@@ -350,6 +372,31 @@ class SparkBackend {
           'updatedAt': FieldValue.serverTimestamp(),
         });
       }
+    });
+  }
+
+  static Future<void> setAverageServiceMinutes({
+    required String uid,
+    required String shopId,
+    required int minutes,
+  }) async {
+    if (minutes < 5 || minutes > 120) {
+      throw StateError('مدة الحلاقة يجب أن تكون بين 5 و120 دقيقة.');
+    }
+    final shopRef = _db.collection('shops').doc(shopId);
+    final memberRef = shopRef.collection('members').doc(uid);
+    await _db.runTransaction((tx) async {
+      final member = await tx.get(memberRef);
+      final shop = await tx.get(shopRef);
+      if (!member.exists || !['owner', 'staff'].contains(member.data()?['role'])) {
+        throw StateError('هذه العملية متاحة لطاقم المحل فقط.');
+      }
+      if (!shop.exists) throw StateError('المحل غير موجود.');
+      tx.update(shopRef, {
+        'averageServiceMinutes': minutes,
+        'updatedAt': FieldValue.serverTimestamp(),
+        'updatedBy': uid,
+      });
     });
   }
 
