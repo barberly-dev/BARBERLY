@@ -61,7 +61,7 @@ class BarberlyNotificationService {
       }
       for (final change in snapshot.docChanges) {
         if (change.type != DocumentChangeType.added) continue;
-        final data = change.doc.data();
+        final data = change.doc.data() ?? <String, dynamic>{};
         if (data['source'] == 'walk_in') continue;
         final number = data['queueNumber'] ?? '—';
         final customer = (data['customerName'] as String?)?.trim();
