@@ -51,6 +51,7 @@ jobs:
           flutter config --jdk-dir "$JAVA_HOME"
           flutter create --platforms=android --org com.barberly --project-name barberly_customer .
           echo "dev.steenbakker.mobile_scanner.useUnbundled=true" >> android/gradle.properties
+          python3 ../../.github/scripts/generate-notification-sound.py android/app/src/main/res/raw/barber_call.wav
       - name: Configure optional stable release signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -103,6 +104,7 @@ jobs:
         run: |
           flutter config --jdk-dir "$JAVA_HOME"
           flutter create --platforms=android --org com.barberly --project-name barberly_barber .
+          python3 ../../.github/scripts/generate-notification-sound.py android/app/src/main/res/raw/barber_call.wav
       - name: Configure optional stable release signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
