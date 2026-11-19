@@ -55,7 +55,7 @@ jobs:
           python3 ../../.github/scripts/enable_android_desugaring.py android/app
           echo "dev.steenbakker.mobile_scanner.useUnbundled=true" >> android/gradle.properties
           python3 ../../.github/scripts/generate-notification-sound.py android/app/src/main/res/raw/barber_call.wav
-          python3 ../../.github/scripts/configure-apk-installer.py android/app/src/main/AndroidManifest.xml
+          python3 ../../.github/scripts/configure_apk_installer.py android/app/src/main/AndroidManifest.xml
       - name: Configure optional stable release signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -121,7 +121,7 @@ jobs:
           flutter create --platforms=android --org com.barberly --project-name barberly_barber .
           python3 ../../.github/scripts/enable_android_desugaring.py android/app
           python3 ../../.github/scripts/generate-notification-sound.py android/app/src/main/res/raw/barber_call.wav
-          python3 ../../.github/scripts/configure-apk-installer.py android/app/src/main/AndroidManifest.xml
+          python3 ../../.github/scripts/configure_apk_installer.py android/app/src/main/AndroidManifest.xml
       - name: Configure optional stable release signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}

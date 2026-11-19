@@ -24,7 +24,7 @@ def configure(path: Path) -> None:
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
-        print("Usage: configure-apk-installer.py PATH_TO_ANDROID_MANIFEST", file=sys.stderr)
+        print("Usage: configure_apk_installer.py PATH_TO_ANDROID_MANIFEST", file=sys.stderr)
         raise SystemExit(2)
     configure(Path(sys.argv[1]))
     print("Android user-confirmed APK installation permission configured.")
