@@ -1675,6 +1675,32 @@ class _CustomerShopPageState extends State<_CustomerShopPage> {
                                 fontWeight: FontWeight.w900)),
                         const SizedBox(height: 8),
                         _StatusPill(status: status),
+                        if (status == 'called') ...[
+                          const SizedBox(height: 14),
+                          Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFFF3D9),
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                  color: _gold.withValues(alpha: 0.55)),
+                            ),
+                            child: const Row(children: [
+                              Icon(Icons.notifications_active_rounded,
+                                  color: Color(0xFF9A6817), size: 26),
+                              SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  'الحلاق يناديك الآن! توجّه إلى المحل، دورك وصل.',
+                                  style: TextStyle(
+                                      color: Color(0xFF76500F),
+                                      fontWeight: FontWeight.w800,
+                                      height: 1.45),
+                                ),
+                              ),
+                            ]),
+                          ),
+                        ],
                         const SizedBox(height: 18),
                         Row(
                             mainAxisAlignment: MainAxisAlignment.spaceAround,
@@ -1688,6 +1714,21 @@ class _CustomerShopPageState extends State<_CustomerShopPage> {
                                   label: 'حالة الدور'),
                             ]),
                         const SizedBox(height: 18),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: LinearProgressIndicator(
+                            minHeight: 7,
+                            value: switch (status) {
+                              'called' => 0.66,
+                              'serving' || 'completed' => 1,
+                              _ => 0.28,
+                            },
+                            backgroundColor: _line,
+                            valueColor:
+                                const AlwaysStoppedAnimation<Color>(_gold),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
                         const Text(
                             'تتحدث حالة الدور تلقائياً عند تقدم الطابور.',
                             textAlign: TextAlign.center,
@@ -2025,15 +2066,42 @@ class _QueueTab extends StatelessWidget {
           final docs = snapshot.data!.docs.toList()
             ..sort((a, b) => ((a.data()['queueNumber'] as num?) ?? 0)
                 .compareTo((b.data()['queueNumber'] as num?) ?? 0));
-          if (docs.isEmpty)
-            return const Padding(
-                padding: EdgeInsets.only(top: 25),
-                child: _InfoCard(
-                    icon: Icons.event_available_outlined,
-                    title: 'الطابور فارغ',
-                    body: 'ستظهر الحجوزات الجديدة هنا فور وصولها.'));
-          return Column(
-              children: docs.map((doc) {
+          final waitingCount =
+              docs.where((doc) => doc.data()['status'] == 'waiting').length;
+          final calledCount =
+              docs.where((doc) => doc.data()['status'] == 'called').length;
+          final servingCount =
+              docs.where((doc) => doc.data()['status'] == 'serving').length;
+          return Column(children: [
+            Row(children: [
+              Expanded(
+                  child: _MetricCard(
+                      value: waitingCount.toString(),
+                      label: 'ينتظرون',
+                      icon: Icons.hourglass_bottom_rounded)),
+              const SizedBox(width: 7),
+              Expanded(
+                  child: _MetricCard(
+                      value: calledCount.toString(),
+                      label: 'تم نداؤهم',
+                      icon: Icons.notifications_active_outlined)),
+              const SizedBox(width: 7),
+              Expanded(
+                  child: _MetricCard(
+                      value: servingCount.toString(),
+                      label: 'قيد الخدمة',
+                      icon: Icons.content_cut_rounded)),
+            ]),
+            const SizedBox(height: 12),
+            if (docs.isEmpty)
+              const Padding(
+                  padding: EdgeInsets.only(top: 25),
+                  child: _InfoCard(
+                      icon: Icons.event_available_outlined,
+                      title: 'الطابور فارغ',
+                      body: 'ستظهر الحجوزات الجديدة هنا فور وصولها.'))
+            else
+              Column(children: docs.map((doc) {
             final data = doc.data();
             final status = data['status'] as String? ?? 'waiting';
             return Card(
@@ -2110,7 +2178,8 @@ class _QueueTab extends StatelessWidget {
                         ]),
                       ]),
                 ));
-          }).toList());
+          }).toList()),
+          ]);
         },
       ),
     ]);
