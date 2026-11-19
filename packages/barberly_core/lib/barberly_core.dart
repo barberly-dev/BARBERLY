@@ -8,6 +8,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'app_update.dart';
 import 'notifications.dart';
 import 'spark_backend.dart';
 
@@ -1747,6 +1748,8 @@ class _CustomerShopPageState extends State<_CustomerShopPage> {
                 );
               },
             ),
+            const SizedBox(height: 18),
+            const BarberlyUpdateCard(appId: 'customer'),
           ]);
         },
       ),
@@ -2434,6 +2437,8 @@ class _ShopSettingsTabState extends State<_ShopSettingsTab> {
           icon: Icons.lock_outline,
           title: 'خصوصية المحل',
           body: 'لا يظهر محلك في دليل عام. لا يستطيع الزبائن الانضمام إلا باستخدام دعوة صالحة تصدرها أنت.'),
+      const SizedBox(height: 18),
+      const BarberlyUpdateCard(appId: 'barber'),
     ]);
   }
 }

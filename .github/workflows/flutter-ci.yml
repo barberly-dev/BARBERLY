@@ -43,7 +43,7 @@ jobs:
           flutter-version: '3.38.5'
           cache: true
       - name: Test Android desugaring configuration helper
-        run: python3 -m unittest discover -s ../../.github/scripts -p 'test_enable_android_desugaring.py' -v
+        run: python3 -m unittest discover -s ../../.github/scripts -p 'test_*.py' -v
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -55,6 +55,7 @@ jobs:
           python3 ../../.github/scripts/enable_android_desugaring.py android/app
           echo "dev.steenbakker.mobile_scanner.useUnbundled=true" >> android/gradle.properties
           python3 ../../.github/scripts/generate-notification-sound.py android/app/src/main/res/raw/barber_call.wav
+          python3 ../../.github/scripts/configure-apk-installer.py android/app/src/main/AndroidManifest.xml
       - name: Configure optional stable release signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -79,11 +80,20 @@ jobs:
           FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
           FIREBASE_CUSTOMER_APP_ID: ${{ vars.FIREBASE_CUSTOMER_APP_ID }}
         run: |
-          flutter build apk --release --split-per-abi --tree-shake-icons             --dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY"             --dart-define=FIREBASE_MESSAGING_SENDER_ID="$FIREBASE_MESSAGING_SENDER_ID"             --dart-define=FIREBASE_PROJECT_ID="${FIREBASE_PROJECT_ID:-barberly-1f089}"             --dart-define=FIREBASE_CUSTOMER_APP_ID="$FIREBASE_CUSTOMER_APP_ID"
+          flutter build apk --release --tree-shake-icons \
+            --dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY" \
+            --dart-define=FIREBASE_MESSAGING_SENDER_ID="$FIREBASE_MESSAGING_SENDER_ID" \
+            --dart-define=FIREBASE_PROJECT_ID="${FIREBASE_PROJECT_ID:-barberly-1f089}" \
+            --dart-define=FIREBASE_CUSTOMER_APP_ID="$FIREBASE_CUSTOMER_APP_ID"
+          flutter build apk --release --split-per-abi --tree-shake-icons \
+            --dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY" \
+            --dart-define=FIREBASE_MESSAGING_SENDER_ID="$FIREBASE_MESSAGING_SENDER_ID" \
+            --dart-define=FIREBASE_PROJECT_ID="${FIREBASE_PROJECT_ID:-barberly-1f089}" \
+            --dart-define=FIREBASE_CUSTOMER_APP_ID="$FIREBASE_CUSTOMER_APP_ID"
       - uses: actions/upload-artifact@v4
         with:
           name: barberly-customer-release-apks
-          path: apps/customer/build/app/outputs/flutter-apk/app-*-release.apk
+          path: apps/customer/build/app/outputs/flutter-apk/*.apk
           if-no-files-found: error
           retention-days: 14
 
@@ -100,7 +110,7 @@ jobs:
           flutter-version: '3.38.5'
           cache: true
       - name: Test Android desugaring configuration helper
-        run: python3 -m unittest discover -s ../../.github/scripts -p 'test_enable_android_desugaring.py' -v
+        run: python3 -m unittest discover -s ../../.github/scripts -p 'test_*.py' -v
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -111,6 +121,7 @@ jobs:
           flutter create --platforms=android --org com.barberly --project-name barberly_barber .
           python3 ../../.github/scripts/enable_android_desugaring.py android/app
           python3 ../../.github/scripts/generate-notification-sound.py android/app/src/main/res/raw/barber_call.wav
+          python3 ../../.github/scripts/configure-apk-installer.py android/app/src/main/AndroidManifest.xml
       - name: Configure optional stable release signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -135,11 +146,20 @@ jobs:
           FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
           FIREBASE_BARBER_APP_ID: ${{ vars.FIREBASE_BARBER_APP_ID }}
         run: |
-          flutter build apk --release --split-per-abi --tree-shake-icons             --dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY"             --dart-define=FIREBASE_MESSAGING_SENDER_ID="$FIREBASE_MESSAGING_SENDER_ID"             --dart-define=FIREBASE_PROJECT_ID="${FIREBASE_PROJECT_ID:-barberly-1f089}"             --dart-define=FIREBASE_BARBER_APP_ID="$FIREBASE_BARBER_APP_ID"
+          flutter build apk --release --tree-shake-icons \
+            --dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY" \
+            --dart-define=FIREBASE_MESSAGING_SENDER_ID="$FIREBASE_MESSAGING_SENDER_ID" \
+            --dart-define=FIREBASE_PROJECT_ID="${FIREBASE_PROJECT_ID:-barberly-1f089}" \
+            --dart-define=FIREBASE_BARBER_APP_ID="$FIREBASE_BARBER_APP_ID"
+          flutter build apk --release --split-per-abi --tree-shake-icons \
+            --dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY" \
+            --dart-define=FIREBASE_MESSAGING_SENDER_ID="$FIREBASE_MESSAGING_SENDER_ID" \
+            --dart-define=FIREBASE_PROJECT_ID="${FIREBASE_PROJECT_ID:-barberly-1f089}" \
+            --dart-define=FIREBASE_BARBER_APP_ID="$FIREBASE_BARBER_APP_ID"
       - uses: actions/upload-artifact@v4
         with:
           name: barberly-barber-release-apks
-          path: apps/barber/build/app/outputs/flutter-apk/app-*-release.apk
+          path: apps/barber/build/app/outputs/flutter-apk/*.apk
           if-no-files-found: error
           retention-days: 14
 

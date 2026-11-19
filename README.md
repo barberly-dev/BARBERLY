@@ -26,3 +26,13 @@ Follow docs/FIREBASE_SETUP.md. The Android APK workflow requires repository vari
 ## Build
 
 GitHub Actions checks Dart formatting without modifying source, runs Flutter analysis and tests plus Cloud Functions emulator/security tests, then creates ABI-split optimized Release APKs for both applications. Firebase deployment is not part of CI. Each APK artifact contains arm64-v8a, armeabi-v7a and x86_64 variants.
+
+## In-app Android updates
+
+Both apps include an update checker that reads version metadata from Firestore,
+downloads only from HTTPS, verifies the APK SHA-256 checksum, then opens Android's
+system installer for the user's confirmation. See `docs/APP_UPDATES.md`.
+
+The source repository is private, and the Firebase Spark project is not an APK file
+host. A separate public HTTPS binary host and a stable Android release signing key
+must be configured before production in-app updates can be published.

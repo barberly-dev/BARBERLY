@@ -546,3 +546,27 @@ test('a customer already linked to a shop cannot redeem another shop invitation 
     });
   }));
 });
+
+
+test('verified users can read BARBERLY update metadata but cannot publish it', async () => {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), 'appUpdates/barber'), {
+      enabled: true,
+      version: '1.1.0',
+    });
+  });
+
+  const customer = signedIn('update-reader');
+  await assertSucceeds(getDoc(doc(customer, 'appUpdates/barber')));
+  await assertFails(setDoc(doc(customer, 'appUpdates/customer'), {
+    enabled: true,
+    version: '9.9.9',
+  }));
+  await assertFails(getDocs(collection(customer, 'appUpdates')));
+
+  const unverified = signedInUnverified('unverified-update-reader');
+  await assertFails(getDoc(doc(unverified, 'appUpdates/barber')));
+
+  const anonymous = testEnv.unauthenticatedContext().firestore();
+  await assertFails(getDoc(doc(anonymous, 'appUpdates/barber')));
+});

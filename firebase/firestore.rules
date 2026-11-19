@@ -105,6 +105,12 @@ service cloud.firestore {
         || (current == 'serving' && next == 'completed');
     }
 
+    // Version metadata is visible only to verified app users; clients cannot publish.
+    match /appUpdates/{appId} {
+      allow get: if signedIn() && appId in ['barber', 'customer'];
+      allow list, create, update, delete: if false;
+    }
+
     match /profiles/{uid} {
       allow get: if self(uid);
       allow list: if false;
