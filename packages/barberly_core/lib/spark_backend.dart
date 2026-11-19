@@ -214,11 +214,6 @@ class SparkBackend {
         'customerId': uid,
         'createdAt': FieldValue.serverTimestamp(),
       });
-      tx.set(publicQueueRef, {
-        'queueNumber': queueNumber,
-        'status': 'waiting',
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
       tx.update(metaRef, {
         'sequence': queueNumber,
         'activeCount': activeCount + 1,
@@ -275,6 +270,11 @@ class SparkBackend {
         'estimatedWaitMinutes': activeCount *
             ((shop.data()?['averageServiceMinutes'] as num?)?.toInt() ?? 20),
         'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+      tx.set(publicQueueRef, {
+        'queueNumber': queueNumber,
+        'status': 'waiting',
         'updatedAt': FieldValue.serverTimestamp(),
       });
       tx.update(metaRef, {
