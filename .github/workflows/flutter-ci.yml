@@ -42,6 +42,8 @@ jobs:
         with:
           flutter-version: '3.38.5'
           cache: true
+      - name: Test Android desugaring configuration helper
+        run: python3 -m unittest discover -s ../../.github/scripts -p 'test_enable_android_desugaring.py' -v
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -50,6 +52,7 @@ jobs:
         run: |
           flutter config --jdk-dir "$JAVA_HOME"
           flutter create --platforms=android --org com.barberly --project-name barberly_customer .
+          python3 ../../.github/scripts/enable_android_desugaring.py android/app
           echo "dev.steenbakker.mobile_scanner.useUnbundled=true" >> android/gradle.properties
           python3 ../../.github/scripts/generate-notification-sound.py android/app/src/main/res/raw/barber_call.wav
       - name: Configure optional stable release signing
@@ -96,6 +99,8 @@ jobs:
         with:
           flutter-version: '3.38.5'
           cache: true
+      - name: Test Android desugaring configuration helper
+        run: python3 -m unittest discover -s ../../.github/scripts -p 'test_enable_android_desugaring.py' -v
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -104,6 +109,7 @@ jobs:
         run: |
           flutter config --jdk-dir "$JAVA_HOME"
           flutter create --platforms=android --org com.barberly --project-name barberly_barber .
+          python3 ../../.github/scripts/enable_android_desugaring.py android/app
           python3 ../../.github/scripts/generate-notification-sound.py android/app/src/main/res/raw/barber_call.wav
       - name: Configure optional stable release signing
         env:
