@@ -2560,7 +2560,7 @@ class _QueueCountdownState extends State<_QueueCountdown> {
         const Text('الوقت المتبقي تقريباً', style: TextStyle(color: _muted, fontSize: 12)),
         const SizedBox(height: 5),
         Text('$minutesText:$secondsText',
-          style: const TextStyle(color: _ink, fontSize: 30, fontWeight: FontWeight.w900, fontFeatures: [FontFeature.tabularFigures()])),
+          style: const TextStyle(color: _ink, fontSize: 30, fontWeight: FontWeight.w900)),
       ]),
     );
   }
