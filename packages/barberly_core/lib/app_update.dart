@@ -1,7 +1,6 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
-
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -10,6 +9,13 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 
 const int _maxApkBytes = 180 * 1024 * 1024;
+
+const Map<String, String> _publicManifestUrls = {
+  'barber':
+      'https://raw.githubusercontent.com/boufatis-school-pass/BARBERLY-Updates/main/barber.json',
+  'customer':
+      'https://raw.githubusercontent.com/boufatis-school-pass/BARBERLY-Updates/main/customer.json',
+};
 
 /// Compares numeric semantic versions such as 1.4.2 and 1.10.0.
 int compareBarberlyVersions(String left, String right) {
@@ -127,44 +133,64 @@ class BarberlyUpdateService {
   const BarberlyUpdateService();
 
   Future<BarberlyUpdateCheck> check(String appId) async {
+    final manifestUrl = _publicManifestUrls[appId];
+    if (manifestUrl == null) {
+      throw ArgumentError.value(appId, 'appId', 'Unknown BARBERLY app.');
+    }
+
     final package = await PackageInfo.fromPlatform();
     final build = int.tryParse(package.buildNumber) ?? 0;
+    final uri = Uri.parse(manifestUrl);
+    final response = await http
+        .get(
+          uri,
+          headers: const {
+            'Accept': 'application/json',
+            'Cache-Control': 'no-cache',
+            'Pragma': 'no-cache',
+          },
+        )
+        .timeout(const Duration(seconds: 25));
 
-    // Firestore rules require email_verified == true. Firebase Auth can keep
-    // an older ID token after the user verifies their email, so refresh it
-    // before reading the protected update manifest.
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) {
-      throw StateError('يجب تسجيل الدخول أولاً للتحقق من التحديثات.');
-    }
-    await user.getIdToken(true);
-
-    final snapshot = await FirebaseFirestore.instance
-        .collection('appUpdates')
-        .doc(appId)
-        .get(const GetOptions(source: Source.server));
-
-    if (!snapshot.exists) {
+    if (response.statusCode == HttpStatus.notFound) {
       return BarberlyUpdateCheck(
         currentVersion: package.version,
         currentBuildNumber: build,
         configured: false,
       );
     }
+    if (response.statusCode != HttpStatus.ok) {
+      throw HttpException(
+        'تعذر قراءة قناة التحديث (HTTP ${response.statusCode}).',
+        uri: uri,
+      );
+    }
 
-    final data = snapshot.data() ?? <String, dynamic>{};
-    if (data['enabled'] != true) {
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map) {
+      throw const FormatException('Update manifest must be a JSON object.');
+    }
+    final data = Map<String, dynamic>.from(decoded);
+    if (data['enabled'] == false) {
       return BarberlyUpdateCheck(
         currentVersion: package.version,
         currentBuildNumber: build,
         configured: true,
       );
     }
+    if (data['enabled'] != true) {
+      throw const FormatException('Update manifest enabled flag is missing.');
+    }
 
     final manifest = BarberlyUpdateManifest.fromMap(appId, data);
     if (manifest.applicationId != package.packageName) {
       throw const FormatException(
         'The published update belongs to a different BARBERLY application.',
+      );
+    }
+    if (manifest.minimumSupportedBuildNumber > manifest.buildNumber) {
+      throw const FormatException(
+        'The minimum supported build cannot exceed the release build.',
       );
     }
     if (manifest.buildNumber <= build ||
@@ -530,17 +556,11 @@ class _BarberlyUpdateCardState extends State<BarberlyUpdateCard> {
 }
 
 String _friendlyUpdateError(Object error) {
-  if (error is SocketException || error is HttpException) {
+  if (error is SocketException ||
+      error is HttpException ||
+      error is http.ClientException ||
+      error is TimeoutException) {
     return 'تعذر الاتصال أو تنزيل التحديث. تحقق من الإنترنت وحاول مجدداً.';
-  }
-  if (error is FirebaseException) {
-    if (error.code == 'permission-denied') {
-      return 'تعذر التحقق من صلاحية الحساب. سجّل الخروج ثم ادخل مجدداً بعد تفعيل البريد الإلكتروني.';
-    }
-    if (error.code == 'unavailable' || error.code == 'deadline-exceeded') {
-      return 'خدمة التحديثات غير متاحة مؤقتاً. تحقق من الإنترنت وحاول مجدداً.';
-    }
-    return 'تعذر الوصول إلى معلومات التحديث (' + error.code + '). حاول مرة أخرى بعد قليل.';
   }
   if (error is FormatException) {
     return 'بيانات التحديث غير سليمة؛ تم إيقاف العملية لحماية التطبيق.';
