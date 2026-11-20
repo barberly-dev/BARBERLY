@@ -77,6 +77,8 @@ jobs:
         run: flutter analyze
       - name: Run customer tests
         run: flutter test --reporter expanded
+      - name: Run shared core tests
+        run: flutter test ../../packages/barberly_core/test --reporter expanded
       - name: Build optimized release APKs
         env:
           FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
