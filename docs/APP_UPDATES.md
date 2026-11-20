@@ -1,61 +1,80 @@
 # BARBERLY Android updates
 
-The two Android apps read release metadata from Firestore documents:
+## Public update channel
 
-- \`appUpdates/barber\`
-- \`appUpdates/customer\`
+The in-app updater reads public JSON manifests from the separate public repository
+[`boufatis-school-pass/BARBERLY-Updates`](https://github.com/boufatis-school-pass/BARBERLY-Updates):
 
-The mobile clients can read these documents only after email verification. Client-side writes are denied. Update publishing is an administrator operation.
+- Barber: `https://raw.githubusercontent.com/boufatis-school-pass/BARBERLY-Updates/main/barber.json`
+- Customer: `https://raw.githubusercontent.com/boufatis-school-pass/BARBERLY-Updates/main/customer.json`
 
-## Document schema
+The client makes a fresh HTTPS request, validates the JSON fields, checks the Android
+package ID, compares the version/build number, downloads the APK, and verifies its SHA-256
+before opening Android's package installer. A malformed manifest, wrong package ID,
+non-HTTPS download link, oversized APK, or checksum mismatch stops installation.
 
-Example for the barber application:
+The public manifests are currently disabled. This is intentional: no APK binary has been
+published to a stable public direct-download URL yet. Disabled manifests must not advertise
+a download or a fake checksum.
+
+## Manifest schema
+
+An enabled manifest uses this shape:
 
 ```json
 {
   "enabled": true,
   "applicationId": "com.barberly.barberly_barber",
-  "version": "1.1.0",
-  "buildNumber": 3,
-  "minimumSupportedBuildNumber": 3,
-  "downloadUrl": "https://YOUR-PUBLIC-HOST/barberly-barber-universal.apk",
-  "sha256": "64-character-lowercase-sha256-of-the-apk",
-  "releaseNotes": "تحسينات الطابور والإشعارات وإصلاحات عامة."
+  "version": "1.2.0",
+  "buildNumber": 5,
+  "minimumSupportedBuildNumber": 4,
+  "downloadUrl": "https://PUBLIC-HOST/barberly-barber.apk",
+  "sha256": "64-character-lowercase-sha256-of-the-exact-apk",
+  "releaseNotes": "تحسينات وإصلاحات عامة."
 }
 ```
 
-For the customer app, use document ID \`customer\`, package ID
-\`com.barberly.barberly_customer\`, and its own public universal APK URL and SHA-256.
-The app rejects non-HTTPS URLs, mismatched application IDs, incomplete metadata,
-oversized files, and APK files whose SHA-256 checksum does not match the manifest.
+The customer manifest uses `customer` and
+`com.barberly.barberly_customer`, with its own APK URL and SHA-256. The public repository
+contains a JSON Schema and a GitHub Actions workflow that validates both manifests on
+changes. The manifest must remain disabled until its APK is publicly available and checked.
+
+## Important migration detail
+
+Older installed app builds used Firestore documents `appUpdates/barber` and
+`appUpdates/customer`. Those older clients do not know about the public GitHub manifests.
+Only a build containing the new public-manifest updater can use this channel. Therefore
+the first transition to that build must be installed through an already-working update
+route or as a one-time manual APK installation. Do not claim old installations are migrated
+until this transition has been tested on a device.
 
 ## Publishing a release
 
-1. Increase the \`version\` and Android build number in both app pubspec files.
-2. Build the universal release APK for each app. CI stores successful outputs as private, temporary workflow artifacts for manual testing; those artifacts are not public download URLs.
-3. Upload each universal APK to a **public HTTPS file host** that supports direct binary downloads.
-4. Calculate each APK's SHA-256 checksum and update its matching Firestore document.
-5. Verify the download and install on a test Android phone before announcing the release.
+1. Increase the version and Android build number in both app pubspec files.
+2. Build the universal release APK for each application.
+3. Upload each APK to a stable public HTTPS host that provides direct binary downloads.
+4. Calculate SHA-256 from the exact uploaded APK and verify the direct URL downloads that
+   exact file.
+5. Update only the matching app manifest and set `enabled: true`.
+6. Test the update from an already-installed previous build on Android before announcing it.
 
-The source BARBERLY repository is private. Its GitHub Actions artifacts and private release assets
-are not public download URLs and must not be embedded in the apps. Do not put a GitHub token,
-Firebase service-account key, or any other secret in the mobile app.
+The source repository is private. Its workflow artifacts are temporary and private; do not
+put those artifact URLs into a public manifest. The separate updates repository is public,
+but its current connector does not expose a binary release-asset upload operation. No public
+APK asset has been uploaded yet.
 
-Firebase Hosting and Cloud Storage on the project's Spark plan block hosting new APK files.
-A public binary host (or a separately authorized public release repository) is therefore required
-before end-user in-app downloads can be enabled.
+## Firestore
+
+Firestore update documents are no longer the metadata source in the new updater. This avoids
+requiring an administrator credential to publish public metadata. Firestore security rules
+must remain restrictive; do not enable client-side writes to `appUpdates`.
 
 ## Android installation and signing
 
-Android always shows its own package-installer confirmation; a regular app cannot silently
-install or replace itself. The user may need to allow installation from BARBERLY in Android
-settings once.
+Android shows its own package-installer confirmation; a regular app cannot silently install
+or replace itself. Every update must retain the exact Android application ID and the signing
+certificate used by the installed copy. If the signing certificate changes, Android rejects
+an in-place update and a one-time uninstall/reinstall may be required.
 
-Every update must use the same Android application ID and the same signing certificate as the
-installed app, and its version/build number must be higher. On 2026-11-20, CI confirmed that both
-apps were built with the configured protected release key and that their signing certificate
-fingerprints matched. This verifies signing only; it does not publish the APKs or activate the
-in-app update channel. If the four signing secrets are absent in a future run, CI falls back to
-debug signing and those APKs are test-only. Keep a secure backup of the existing key and do not
-regenerate it after distributing production builds. If the signing certificate changes, Android
-will reject an update and a one-time uninstall/reinstall may be required.
+CI previously built both apps and verified that they share the configured signing certificate.
+That check does not publish APKs or prove an update works on a physical device.
