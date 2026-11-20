@@ -175,7 +175,7 @@ class BarberlyUpdateService {
       return BarberlyUpdateCheck(
         currentVersion: package.version,
         currentBuildNumber: build,
-        configured: true,
+        configured: false,
       );
     }
     if (data['enabled'] != true) {
