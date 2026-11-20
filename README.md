@@ -29,10 +29,10 @@ GitHub Actions checks Dart formatting without modifying source, runs Flutter ana
 
 ## In-app Android updates
 
-Both apps include an update checker that reads version metadata from Firestore,
-downloads only from HTTPS, verifies the APK SHA-256 checksum, then opens Android's
-system installer for the user's confirmation. See `docs/APP_UPDATES.md`.
+Both apps read public JSON release manifests from `boufatis-school-pass/BARBERLY-Updates`,
+validate the application ID and version, download over HTTPS, verify the APK SHA-256,
+then open Android's installer for explicit confirmation. Manifest requests use cache-busting
+to avoid stale CDN copies. See `docs/APP_UPDATES.md` for the publishing and device-test process.
 
-The source repository is private, and the Firebase Spark project is not an APK file
-host. A separate public HTTPS binary host and a stable Android release signing key
-must be configured before production in-app updates can be published.
+The public manifest must stay disabled until its exact APK binary is uploaded and its
+checksum and direct download URL are verified.
