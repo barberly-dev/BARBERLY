@@ -32,7 +32,7 @@ oversized files, and APK files whose SHA-256 checksum does not match the manifes
 ## Publishing a release
 
 1. Increase the \`version\` and Android build number in both app pubspec files.
-2. Build the universal APK for each app. ABI-split APKs remain available for manual installation.
+2. Build the universal release APK for each app. CI stores successful outputs as private, temporary workflow artifacts for manual testing; those artifacts are not public download URLs.
 3. Upload each universal APK to a **public HTTPS file host** that supports direct binary downloads.
 4. Calculate each APK's SHA-256 checksum and update its matching Firestore document.
 5. Verify the download and install on a test Android phone before announcing the release.
@@ -52,8 +52,10 @@ install or replace itself. The user may need to allow installation from BARBERLY
 settings once.
 
 Every update must use the same Android application ID and the same signing certificate as the
-installed app, and its version/build number must be higher. The current CI build logs showed that
-no stable release-keystore secrets were configured; those APKs were debug-signed for testing only.
-Do not publish them as production updates. Configure the same long-term keystore for both apps
-before enabling production update documents. If the signing certificate changes, Android will
-reject the update and a one-time uninstall/reinstall may be required.
+installed app, and its version/build number must be higher. On 2026-11-20, CI confirmed that both
+apps were built with the configured protected release key and that their signing certificate
+fingerprints matched. This verifies signing only; it does not publish the APKs or activate the
+in-app update channel. If the four signing secrets are absent in a future run, CI falls back to
+debug signing and those APKs are test-only. Keep a secure backup of the existing key and do not
+regenerate it after distributing production builds. If the signing certificate changes, Android
+will reject an update and a one-time uninstall/reinstall may be required.
