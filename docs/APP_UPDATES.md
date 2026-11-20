@@ -8,14 +8,14 @@ The in-app updater reads public JSON manifests from the separate public reposito
 - Barber: `https://raw.githubusercontent.com/boufatis-school-pass/BARBERLY-Updates/main/barber.json`
 - Customer: `https://raw.githubusercontent.com/boufatis-school-pass/BARBERLY-Updates/main/customer.json`
 
-The client makes a fresh HTTPS request, validates the JSON fields, checks the Android
+The client adds a unique cache-busting query parameter to each manifest request and makes a fresh HTTPS request, validates the JSON fields, checks the Android
 package ID, compares the version/build number, downloads the APK, and verifies its SHA-256
 before opening Android's package installer. A malformed manifest, wrong package ID,
 non-HTTPS download link, oversized APK, or checksum mismatch stops installation.
 
-The public manifests are currently disabled. This is intentional: no APK binary has been
-published to a stable public direct-download URL yet. Disabled manifests must not advertise
-a download or a fake checksum.
+The 1.1.3 release is being prepared. Keep each public manifest disabled until its matching
+APK has been uploaded, its direct download URL has been tested, and its SHA-256 has been
+calculated from that exact binary. Disabled manifests must not advertise a download or a fake checksum.
 
 ## Manifest schema
 
@@ -50,7 +50,7 @@ until this transition has been tested on a device.
 
 ## Publishing a release
 
-1. Increase the version and Android build number in both app pubspec files.
+1. Increase the version and Android build number in both app pubspec files (1.1.3 uses build 6).
 2. Build the universal release APK for each application.
 3. Upload each APK to a stable public HTTPS host that provides direct binary downloads.
 4. Calculate SHA-256 from the exact uploaded APK and verify the direct URL downloads that
