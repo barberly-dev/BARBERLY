@@ -71,7 +71,7 @@ jobs:
         run: flutter pub get
       - name: Diagnostic Dart formatting diff
         run: |
-          dart format lib test ../../packages/barberly_core/lib
+          dart format lib test ../../packages/barberly_core/lib ../../packages/barberly_core/test
           git -C ../.. diff --no-ext-diff --color=never -- packages/barberly_core/lib/barberly_core.dart packages/barberly_core/lib/spark_backend.dart
       - name: Analyze customer app
         run: flutter analyze
