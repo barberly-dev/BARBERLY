@@ -1,0 +1,45 @@
+name: Generate Android Signing Key
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  generate-signing-key:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Generate private Android keystore
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p signing-output
+          KEYSTORE_PASSWORD="$(openssl rand -hex 24)"
+          KEY_PASSWORD="$(openssl rand -hex 24)"
+          KEY_ALIAS="barberly-upload"
+          keytool -genkeypair \
+            -keystore signing-output/barberly-release.jks \
+            -storetype JKS \
+            -storepass "$KEYSTORE_PASSWORD" \
+            -keypass "$KEY_PASSWORD" \
+            -alias "$KEY_ALIAS" \
+            -keyalg RSA -keysize 4096 -validity 10000 \
+            -dname "CN=BARBERLY, OU=Android, O=BARBERLY, L=Oran, ST=Oran, C=DZ" \
+            -noprompt
+          {
+            printf '%s\n' "ANDROID_KEYSTORE_BASE64=$(base64 -w 0 signing-output/barberly-release.jks)"
+            printf '%s\n' "ANDROID_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+            printf '%s\n' "ANDROID_KEY_ALIAS=$KEY_ALIAS"
+            printf '%s\n' "ANDROID_KEY_PASSWORD=$KEY_PASSWORD"
+          } > signing-output/signing-secrets.txt
+          chmod 600 signing-output/*
+      - name: Upload private signing bundle (one-day retention)
+        uses: actions/upload-artifact@v4
+        with:
+          name: barberly-signing-key-private
+          path: signing-output/
+          if-no-files-found: error
+          retention-days: 1
