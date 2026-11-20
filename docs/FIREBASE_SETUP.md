@@ -37,7 +37,7 @@ Cloud Functions source under `functions/` is retained for local emulator tests a
 
 ## 4. Stable Android release signing
 
-The workflow supports one stable signing key shared by both Android apps. Create and keep this key yourself on a trusted computer. Do not commit it, upload it to this repository, or send the keystore/password to anyone.
+The workflow supports one stable signing key shared by both Android apps. Create and keep this key on a trusted device. Do not commit it, upload it to this repository, or send the keystore/password to anyone. The former one-time GitHub key-generation workflow is disabled because it placed the private keystore and its passwords together in a downloadable artifact. If the four signing secrets are already configured and CI verifies both APK signatures, keep that same key and do not regenerate it. Delete the old temporary signing artifact from its Actions run; it expires automatically after one day if not deleted sooner.
 
 Create the keystore (choose a strong password and keep a secure offline backup):
 
@@ -68,4 +68,4 @@ The signing key is separate from Firebase credentials. Do not enable billing or 
 
 ## 5. APK size and deployment boundaries
 
-The workflow builds optimized ABI-split Release APKs. Install only the APK matching the phone CPU; most modern Android phones use arm64-v8a. CI does not publish a GitHub Release or Tag and does not deploy Firestore Rules or Cloud Functions. Firebase deployment remains disabled unless the project owner explicitly approves a separate deployment.
+The workflow builds a universal Release APK for each app and stores successful outputs as private, temporary GitHub Actions artifacts for manual testing. These artifacts are not public download links. CI does not publish a GitHub Release or Tag and does not deploy Firestore Rules or Cloud Functions. Firebase deployment remains disabled unless the project owner explicitly approves a separate deployment.
