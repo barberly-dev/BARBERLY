@@ -51,56 +51,64 @@ properties = (
 )
 properties_path.write_text(properties, encoding="utf-8")
 
+marker = "// BARBERLY protected CI release signing; credentials are supplied by GitHub Actions secrets."
 kotlin_file = app_dir / "build.gradle.kts"
 groovy_file = app_dir / "build.gradle"
 
-kotlin_config = """
-// BARBERLY protected CI release signing; credentials are supplied by GitHub Actions secrets.
-android {
-    signingConfigs {
-        create("barberlyRelease") {
-            val signingProperties = java.util.Properties().apply {
-                load(java.io.FileInputStream(rootProject.file("key.properties")))
-            }
+kotlin_config = f"""
+{marker}
+android {{
+    signingConfigs {{
+        create("barberlyRelease") {{
+            val signingProperties = Properties().apply {{
+                load(FileInputStream(rootProject.file("key.properties")))
+            }}
             keyAlias = signingProperties.getProperty("keyAlias")
             keyPassword = signingProperties.getProperty("keyPassword")
             storeFile = file(signingProperties.getProperty("storeFile"))
             storePassword = signingProperties.getProperty("storePassword")
-        }
-    }
-    buildTypes {
-        getByName("release") {
+        }}
+    }}
+    buildTypes {{
+        getByName("release") {{
             signingConfig = signingConfigs.getByName("barberlyRelease")
-        }
-    }
-}
+        }}
+    }}
+}}
 """
 
-groovy_config = """
-// BARBERLY protected CI release signing; credentials are supplied by GitHub Actions secrets.
-android {
-    signingConfigs {
-        barberlyRelease {
+groovy_config = f"""
+{marker}
+android {{
+    signingConfigs {{
+        barberlyRelease {{
             def signingProperties = new Properties()
             signingProperties.load(new FileInputStream(rootProject.file("key.properties")))
             keyAlias signingProperties['keyAlias']
             keyPassword signingProperties['keyPassword']
             storeFile file(signingProperties['storeFile'])
             storePassword signingProperties['storePassword']
-        }
-    }
-    buildTypes {
-        release {
+        }}
+    }}
+    buildTypes {{
+        release {{
             signingConfig signingConfigs.barberlyRelease
-        }
-    }
-}
+        }}
+    }}
+}}
 """
 
 if kotlin_file.exists():
-    kotlin_file.write_text(kotlin_file.read_text(encoding="utf-8") + "\n" + kotlin_config, encoding="utf-8")
+    original = kotlin_file.read_text(encoding="utf-8")
+    if marker not in original:
+        # Imports belong at the top of a Gradle Kotlin DSL script. Explicit
+        # imports also avoid the Gradle java extension shadowing the package.
+        imports = "import java.util.Properties\nimport java.io.FileInputStream\n\n"
+        kotlin_file.write_text(imports + original.rstrip() + "\n\n" + kotlin_config, encoding="utf-8")
 elif groovy_file.exists():
-    groovy_file.write_text(groovy_file.read_text(encoding="utf-8") + "\n" + groovy_config, encoding="utf-8")
+    original = groovy_file.read_text(encoding="utf-8")
+    if marker not in original:
+        groovy_file.write_text(original.rstrip() + "\n\n" + groovy_config, encoding="utf-8")
 else:
     print("::error::Flutter Android Gradle file was not found; release signing was not configured.")
     sys.exit(1)
