@@ -140,7 +140,13 @@ class BarberlyUpdateService {
 
     final package = await PackageInfo.fromPlatform();
     final build = int.tryParse(package.buildNumber) ?? 0;
-    final uri = Uri.parse(manifestUrl);
+    final manifestUri = Uri.parse(manifestUrl);
+    // Bypass stale CDN/proxy copies so a newly published release is visible
+    // immediately when the user taps Check for updates.
+    final uri = manifestUri.replace(queryParameters: {
+      ...manifestUri.queryParameters,
+      'cacheBust': DateTime.now().microsecondsSinceEpoch.toString(),
+    });
     final response = await http
         .get(
           uri,
