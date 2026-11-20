@@ -25,14 +25,18 @@ on:
 permissions:
   contents: read
 
+# Keep each commit's build independent so a newer push cannot terminate a running APK build.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
 
 jobs:
   customer:
-    name: Customer release checks and split APKs
+    name: Customer release APK
     runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      certificate_sha256: ${{ steps.verify-signature.outputs.certificate_sha256 }}
     defaults:
       run:
         working-directory: apps/customer
@@ -85,11 +89,24 @@ jobs:
             --dart-define=FIREBASE_MESSAGING_SENDER_ID="$FIREBASE_MESSAGING_SENDER_ID" \
             --dart-define=FIREBASE_PROJECT_ID="${FIREBASE_PROJECT_ID:-barberly-1f089}" \
             --dart-define=FIREBASE_CUSTOMER_APP_ID="$FIREBASE_CUSTOMER_APP_ID"
-          flutter build apk --release --split-per-abi --tree-shake-icons \
-            --dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY" \
-            --dart-define=FIREBASE_MESSAGING_SENDER_ID="$FIREBASE_MESSAGING_SENDER_ID" \
-            --dart-define=FIREBASE_PROJECT_ID="${FIREBASE_PROJECT_ID:-barberly-1f089}" \
-            --dart-define=FIREBASE_CUSTOMER_APP_ID="$FIREBASE_CUSTOMER_APP_ID"
+      - name: Verify customer APK signature
+        id: verify-signature
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          test -s "$APK"
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner -print | sort -V | tail -n 1)"
+          test -n "$APKSIGNER"
+          VERIFY_OUTPUT="$("$APKSIGNER" verify --verbose --print-certs "$APK")"
+          printf '%s\\n' "$VERIFY_OUTPUT"
+          CERT="$(printf '%s\\n' "$VERIFY_OUTPUT" | awk -F': ' '/certificate SHA-256 digest:/ {gsub(/:/, "", $2); gsub(/[[:space:]]/, "", $2); print toupper($2); exit}')"
+          if [[ ! "$CERT" =~ ^[A-F0-9]{64}$ ]]; then
+            echo "::error::Could not read a valid APK signing certificate fingerprint."
+            exit 1
+          fi
+          echo "certificate_sha256=$CERT" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: barberly-customer-release-apks
@@ -98,8 +115,11 @@ jobs:
           retention-days: 14
 
   barber:
-    name: Barber release checks and split APKs
+    name: Barber release APK
     runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      certificate_sha256: ${{ steps.verify-signature.outputs.certificate_sha256 }}
     defaults:
       run:
         working-directory: apps/barber
@@ -151,11 +171,24 @@ jobs:
             --dart-define=FIREBASE_MESSAGING_SENDER_ID="$FIREBASE_MESSAGING_SENDER_ID" \
             --dart-define=FIREBASE_PROJECT_ID="${FIREBASE_PROJECT_ID:-barberly-1f089}" \
             --dart-define=FIREBASE_BARBER_APP_ID="$FIREBASE_BARBER_APP_ID"
-          flutter build apk --release --split-per-abi --tree-shake-icons \
-            --dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY" \
-            --dart-define=FIREBASE_MESSAGING_SENDER_ID="$FIREBASE_MESSAGING_SENDER_ID" \
-            --dart-define=FIREBASE_PROJECT_ID="${FIREBASE_PROJECT_ID:-barberly-1f089}" \
-            --dart-define=FIREBASE_BARBER_APP_ID="$FIREBASE_BARBER_APP_ID"
+      - name: Verify barber APK signature
+        id: verify-signature
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          test -s "$APK"
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner -print | sort -V | tail -n 1)"
+          test -n "$APKSIGNER"
+          VERIFY_OUTPUT="$("$APKSIGNER" verify --verbose --print-certs "$APK")"
+          printf '%s\\n' "$VERIFY_OUTPUT"
+          CERT="$(printf '%s\\n' "$VERIFY_OUTPUT" | awk -F': ' '/certificate SHA-256 digest:/ {gsub(/:/, "", $2); gsub(/[[:space:]]/, "", $2); print toupper($2); exit}')"
+          if [[ ! "$CERT" =~ ^[A-F0-9]{64}$ ]]; then
+            echo "::error::Could not read a valid APK signing certificate fingerprint."
+            exit 1
+          fi
+          echo "certificate_sha256=$CERT" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: barberly-barber-release-apks
@@ -163,9 +196,30 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  verify-release-signatures:
+    name: Verify both apps share the same release signing key
+    runs-on: ubuntu-latest
+    needs: [customer, barber]
+    steps:
+      - name: Compare APK signing certificate fingerprints
+        env:
+          CUSTOMER_CERT_SHA256: ${{ needs.customer.outputs.certificate_sha256 }}
+          BARBER_CERT_SHA256: ${{ needs.barber.outputs.certificate_sha256 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CUSTOMER_CERT_SHA256"
+          test -n "$BARBER_CERT_SHA256"
+          if [[ "$CUSTOMER_CERT_SHA256" != "$BARBER_CERT_SHA256" ]]; then
+            echo "::error::Customer and barber APKs were signed with different certificates."
+            exit 1
+          fi
+          echo "Both APKs use the same release signing certificate: $CUSTOMER_CERT_SHA256"
+
   functions:
     name: Backend and Firestore security tests
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: functions
