@@ -59,9 +59,15 @@ until this transition has been tested on a device.
 6. Test the update from an already-installed previous build on Android before announcing it.
 
 The source repository is private. Its workflow artifacts are temporary and private; do not
-put those artifact URLs into a public manifest. The separate updates repository is public,
-but its current connector does not expose a binary release-asset upload operation. No public
-APK asset has been uploaded yet.
+put those artifact URLs into a public manifest. The workflow
+`.github/workflows/publish-android-update.yml` builds and signs both APKs, verifies their
+shared signing certificate, creates the public release in BARBERLY-Updates, computes SHA-256
+from the exact binaries, verifies public downloads, and commits both enabled manifests.
+It runs manually on demand and automatically when either app pubspec version is changed on
+main. Configure the `BARBERLY_UPDATES_TOKEN` repository secret in BARBERLY with a
+fine-grained token limited to BARBERLY-Updates and Contents read/write permission. The
+existing four Android signing secrets and Firebase Actions variables are also required.
+A failed build or signature check stops publication before the public manifests are changed.
 
 ## Firestore
 
