@@ -74,7 +74,8 @@ jobs:
           test -n "$ANDROID_KEYSTORE_PASSWORD"
           test -n "$ANDROID_KEY_ALIAS"
           test -n "$ANDROID_KEY_PASSWORD"
-          python3 .github/scripts/configure-android-signing.py
+          (cd apps/barber && python3 ../../.github/scripts/configure-android-signing.py)
+          (cd apps/customer && python3 ../../.github/scripts/configure-android-signing.py)
 
       - name: Build and test barber APK
         working-directory: apps/barber
