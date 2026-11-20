@@ -59,8 +59,28 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Configure Java for Flutter
-        run: flutter config --jdk-dir "$JAVA_HOME"
+      - name: Configure Java and generate Android projects
+        shell: bash
+        run: |
+          set -euo pipefail
+          flutter config --jdk-dir "$JAVA_HOME"
+
+          (
+            cd apps/barber
+            flutter create --platforms=android --org com.barberly --project-name barberly_barber .
+            python3 ../../.github/scripts/enable_android_desugaring.py android/app
+            python3 ../../.github/scripts/generate-notification-sound.py android/app/src/main/res/raw/barber_call.wav
+            python3 ../../.github/scripts/configure_apk_installer.py android/app/src/main/AndroidManifest.xml
+          )
+
+          (
+            cd apps/customer
+            flutter create --platforms=android --org com.barberly --project-name barberly_customer .
+            python3 ../../.github/scripts/enable_android_desugaring.py android/app
+            echo "dev.steenbakker.mobile_scanner.useUnbundled=true" >> android/gradle.properties
+            python3 ../../.github/scripts/generate-notification-sound.py android/app/src/main/res/raw/barber_call.wav
+            python3 ../../.github/scripts/configure_apk_installer.py android/app/src/main/AndroidManifest.xml
+          )
 
       - name: Configure stable Android signing
         env:
