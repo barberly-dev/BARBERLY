@@ -1,6 +1,8 @@
 import 'package:barberly_core/app_update.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+const _validSha256 = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+
 void main() {
   group('compareBarberlyVersions', () {
     test('compares numeric components rather than text', () {
@@ -18,7 +20,7 @@ void main() {
     Map<String, dynamic> validManifest({
       String applicationId = 'com.barberly.barberly_barber',
       String downloadUrl = 'https://example.com/barber.apk',
-      String sha256 = 'a' * 64,
+      String sha256 = _validSha256,
     }) =>
         {
           'applicationId': applicationId,
@@ -41,7 +43,7 @@ void main() {
       expect(manifest.buildNumber, 5);
       expect(manifest.minimumSupportedBuildNumber, 4);
       expect(manifest.downloadUrl.scheme, 'https');
-      expect(manifest.sha256, 'a' * 64);
+      expect(manifest.sha256, _validSha256);
     });
 
     test('rejects unknown application identifiers', () {
