@@ -7,7 +7,6 @@ on:
     paths:
       - "apps/barber/pubspec.yaml"
       - "apps/customer/pubspec.yaml"
-      - "packages/barberly_core/**"
 
 permissions:
   contents: read
@@ -163,15 +162,26 @@ jobs:
           set -euo pipefail
           test -n "$GH_TOKEN" || { echo "::error::BARBERLY_UPDATES_TOKEN is required."; exit 1; }
           if gh release view "$RELEASE_TAG" --repo boufatis-school-pass/BARBERLY-Updates >/dev/null 2>&1; then
-            echo "::error::Release $RELEASE_TAG already exists; refusing to overwrite a published release."
-            exit 1
+            mkdir -p /tmp/existing-release
+            gh release download "$RELEASE_TAG" --repo boufatis-school-pass/BARBERLY-Updates \
+              --pattern "barberly-barber.apk" --pattern "barberly-customer.apk" --dir /tmp/existing-release
+            test "$(sha256sum /tmp/existing-release/barberly-barber.apk | cut -d' ' -f1)" = "$(sha256sum release-output/barberly-barber.apk | cut -d' ' -f1)"
+            test "$(sha256sum /tmp/existing-release/barberly-customer.apk | cut -d' ' -f1)" = "$(sha256sum release-output/barberly-customer.apk | cut -d' ' -f1)"
+            echo "Existing release assets match these exact APK binaries; continuing safely."
+          else
+            gh release create "$RELEASE_TAG" \
+              release-output/barberly-barber.apk \
+              release-output/barberly-customer.apk \
+              --repo boufatis-school-pass/BARBERLY-Updates \
+              --title "BARBERLY $RELEASE_VERSION" \
+              --notes "BARBERLY Android release $RELEASE_VERSION. Signed APKs; SHA-256 verified by CI."
           fi
-          gh release create "$RELEASE_TAG" \
-            release-output/barberly-barber.apk \
-            release-output/barberly-customer.apk \
-            --repo boufatis-school-pass/BARBERLY-Updates \
-            --title "BARBERLY $RELEASE_VERSION" \
-            --notes "BARBERLY Android release $RELEASE_VERSION. Signed APKs; SHA-256 verified by CI."
+          curl --fail --location --silent --show-error "$(
+            gh release view "$RELEASE_TAG" --repo boufatis-school-pass/BARBERLY-Updates --json assets --jq '.assets[] | select(.name == "barberly-barber.apk") | .url'
+          )" --output /dev/null
+          curl --fail --location --silent --show-error "$(
+            gh release view "$RELEASE_TAG" --repo boufatis-school-pass/BARBERLY-Updates --json assets --jq '.assets[] | select(.name == "barberly-customer.apk") | .url'
+          )" --output /dev/null
 
       - name: Publish verified manifests to public repository
         env:
@@ -216,7 +226,9 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add barber.json customer.json
-          git commit -m "Publish BARBERLY $RELEASE_VERSION update manifests"
+          if ! git diff --cached --quiet; then
+            git commit -m "Publish BARBERLY $RELEASE_VERSION update manifests"
+          fi
           git push origin HEAD:main
 
       - name: Upload APK copies as workflow artifacts
