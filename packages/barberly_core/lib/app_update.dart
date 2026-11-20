@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -128,6 +129,16 @@ class BarberlyUpdateService {
   Future<BarberlyUpdateCheck> check(String appId) async {
     final package = await PackageInfo.fromPlatform();
     final build = int.tryParse(package.buildNumber) ?? 0;
+
+    // Firestore rules require email_verified == true. Firebase Auth can keep
+    // an older ID token after the user verifies their email, so refresh it
+    // before reading the protected update manifest.
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      throw StateError('يجب تسجيل الدخول أولاً للتحقق من التحديثات.');
+    }
+    await user.getIdToken(true);
+
     final snapshot = await FirebaseFirestore.instance
         .collection('appUpdates')
         .doc(appId)
@@ -523,7 +534,13 @@ String _friendlyUpdateError(Object error) {
     return 'تعذر الاتصال أو تنزيل التحديث. تحقق من الإنترنت وحاول مجدداً.';
   }
   if (error is FirebaseException) {
-    return 'تعذر الوصول إلى معلومات التحديث. حاول مرة أخرى بعد قليل.';
+    if (error.code == 'permission-denied') {
+      return 'تعذر التحقق من صلاحية الحساب. سجّل الخروج ثم ادخل مجدداً بعد تفعيل البريد الإلكتروني.';
+    }
+    if (error.code == 'unavailable' || error.code == 'deadline-exceeded') {
+      return 'خدمة التحديثات غير متاحة مؤقتاً. تحقق من الإنترنت وحاول مجدداً.';
+    }
+    return 'تعذر الوصول إلى معلومات التحديث (' + error.code + '). حاول مرة أخرى بعد قليل.';
   }
   if (error is FormatException) {
     return 'بيانات التحديث غير سليمة؛ تم إيقاف العملية لحماية التطبيق.';
