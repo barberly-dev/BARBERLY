@@ -100,8 +100,8 @@ jobs:
           APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner -print | sort -V | tail -n 1)"
           test -n "$APKSIGNER"
           VERIFY_OUTPUT="$("$APKSIGNER" verify --verbose --print-certs "$APK")"
-          printf '%s\\n' "$VERIFY_OUTPUT"
-          CERT="$(printf '%s\\n' "$VERIFY_OUTPUT" | awk -F': ' '/certificate SHA-256 digest:/ {gsub(/:/, "", $2); gsub(/[[:space:]]/, "", $2); print toupper($2); exit}')"
+          printf '%s\n' "$VERIFY_OUTPUT"
+          CERT="$(printf '%s\n' "$VERIFY_OUTPUT" | awk -F'certificate SHA-256 digest: ' '/certificate SHA-256 digest:/ {print $2; exit}' | tr -d ' :[:space:]' | tr '[:lower:]' '[:upper:]')"
           if [[ ! "$CERT" =~ ^[A-F0-9]{64}$ ]]; then
             echo "::error::Could not read a valid APK signing certificate fingerprint."
             exit 1
@@ -182,8 +182,8 @@ jobs:
           APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner -print | sort -V | tail -n 1)"
           test -n "$APKSIGNER"
           VERIFY_OUTPUT="$("$APKSIGNER" verify --verbose --print-certs "$APK")"
-          printf '%s\\n' "$VERIFY_OUTPUT"
-          CERT="$(printf '%s\\n' "$VERIFY_OUTPUT" | awk -F': ' '/certificate SHA-256 digest:/ {gsub(/:/, "", $2); gsub(/[[:space:]]/, "", $2); print toupper($2); exit}')"
+          printf '%s\n' "$VERIFY_OUTPUT"
+          CERT="$(printf '%s\n' "$VERIFY_OUTPUT" | awk -F'certificate SHA-256 digest: ' '/certificate SHA-256 digest:/ {print $2; exit}' | tr -d ' :[:space:]' | tr '[:lower:]' '[:upper:]')"
           if [[ ! "$CERT" =~ ^[A-F0-9]{64}$ ]]; then
             echo "::error::Could not read a valid APK signing certificate fingerprint."
             exit 1
