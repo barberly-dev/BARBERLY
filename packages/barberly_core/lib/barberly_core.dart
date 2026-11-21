@@ -18,6 +18,60 @@ const _cream = Color(0xFFF3F6F3);
 const _muted = Color(0xFF73817C);
 const _line = Color(0xFFE1E9E3);
 
+/// Reservation states that still occupy a place in the shop queue.
+const activeReservationStatuses = <String>['waiting', 'called', 'serving'];
+
+/// Returns true at the exact expiry millisecond, matching the trusted backend.
+bool isInvitationExpired(int expiresAtMillis, {int? nowMillis}) =>
+    expiresAtMillis <= (nowMillis ?? DateTime.now().millisecondsSinceEpoch);
+
+/// Returns a non-negative delay until an invitation should be hidden locally.
+Duration invitationExpiryDelay(int expiresAtMillis, {int? nowMillis}) {
+  final remaining =
+      expiresAtMillis - (nowMillis ?? DateTime.now().millisecondsSinceEpoch);
+  return Duration(milliseconds: remaining > 0 ? remaining : 0);
+}
+
+/// Normalizes Algerian local and international phone number input to E.164.
+String normalizeAlgerianPhone(String input) {
+  var value = input.trim().replaceAll(RegExp(r'[\s().-]'), '');
+  if (value.startsWith('00')) value = '+${value.substring(2)}';
+  if (value.startsWith('+')) return value;
+  if (value.startsWith('213')) return '+$value';
+  if (value.startsWith('0')) value = value.substring(1);
+  return '+213$value';
+}
+
+class BarberlyFirebase {
+  static String? error;
+  static Future<bool> initialize({required String appId}) async {
+    const apiKey = String.fromEnvironment('FIREBASE_API_KEY');
+    const senderId = String.fromEnvironment('FIREBASE_MESSAGING_SENDER_ID');
+    const projectId = String.fromEnvironment('FIREBASE_PROJECT_ID',
+        defaultValue: 'barberly-1f089');
+    if (apiKey.isEmpty || senderId.isEmpty || appId.isEmpty) {
+      error = 'Firebase settings are not configured for this Android app.';
+      return false;
+    }
+    try {
+      if (Firebase.apps.isEmpty) {
+        await Firebase.initializeApp(
+            options: FirebaseOptions(
+          apiKey: apiKey,
+          appId: appId,
+          messagingSenderId: senderId,
+          projectId: projectId,
+        ));
+      }
+      error = null;
+      return true;
+    } catch (e) {
+      error = e.toString();
+      return false;
+    }
+  }
+}
+
 ThemeData _theme() {
   const forest = Color(0xFF173D35);
   const surface = Color(0xFFFFFFFF);
