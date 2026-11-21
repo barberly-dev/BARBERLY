@@ -1,13 +1,8 @@
 name: Publish BARBERLY Android update
 
 on:
+  # Publishing is deliberately manual; ordinary commits must never create releases or tags.
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - "apps/barber/pubspec.yaml"
-      - "apps/customer/pubspec.yaml"
-      - ".github/workflows/publish-android-update.yml"
 
 permissions:
   contents: read

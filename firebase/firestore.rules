@@ -119,8 +119,8 @@ service cloud.firestore {
     }
 
     match /profiles/{uid} {
-      allow get: if self(uid);
-      allow list: if false;
+      allow get: if self(uid) || isAdmin();
+      allow list: if isAdmin();
       allow create: if self(uid)
         && validProfile(uid)
         && request.resource.data.keys().hasOnly([
@@ -146,8 +146,8 @@ service cloud.firestore {
     }
 
     match /shops/{shopId} {
-      allow get: if isMember(shopId);
-      allow list: if false;
+      allow get: if isMember(shopId) || isAdmin();
+      allow list: if isAdmin();
       allow create: if signedIn()
         && get(profilePath(request.auth.uid)).data.role == 'barber'
         && !('shopId' in get(profilePath(request.auth.uid)).data)
@@ -265,8 +265,9 @@ service cloud.firestore {
 
       match /reservations/{reservationId} {
         allow get: if isStaff(shopId)
-          || (signedIn() && resource.data.customerId == request.auth.uid);
-        allow list: if isStaff(shopId);
+          || (signedIn() && resource.data.customerId == request.auth.uid)
+          || isAdmin();
+        allow list: if isStaff(shopId) || isAdmin();
         allow create: if signedIn()
           && request.resource.data.shopId == shopId
           && request.resource.data.status == 'waiting'
@@ -337,11 +338,5 @@ service cloud.firestore {
       allow list, create, update, delete: if false;
     }
 
-    // Verified, manually provisioned admins receive platform-wide read access only.
-    // All existing client write restrictions remain in force.
-    match /{document=**} {
-      allow read: if isAdmin();
-      allow write: if false;
-    }
   }
 }

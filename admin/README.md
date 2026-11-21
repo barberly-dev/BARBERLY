@@ -22,7 +22,7 @@ The registered Firebase Web app is **BARBERLY Admin Dashboard**. Its public web 
 
 ## Security
 
-Firestore rules grant platform-wide read access only to verified users with a manually created `admins/{uid}` record. Clients cannot create or change admin records. Existing write restrictions remain intact. The first release is read-only: account suspension, shop suspension, subscription changes, and release publishing require a trusted server-side administrative layer. Never place a service-account key in this web application.
+Firestore rules grant verified, manually provisioned owners read access only to the dashboard datasets: profiles, shop documents, and reservations. Invitation tokens, memberships, queue metadata, public queue pointers, active-reservation pointers, and other tenant-private records remain inaccessible to platform admins. Admin records cannot be listed or changed by clients. Existing write restrictions remain intact. The first release is read-only: account suspension, shop suspension, subscription changes, and release publishing require a trusted server-side administrative layer. Never place a service-account key in this web application.
 
 ## Data limits
 

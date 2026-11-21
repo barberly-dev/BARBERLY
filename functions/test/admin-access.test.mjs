@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { test, before, after, beforeEach } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
-import { collection, doc, getDoc, getDocs, setDoc, updateDoc } from 'firebase/firestore';
+import { collection, collectionGroup, doc, getDoc, getDocs, setDoc, updateDoc } from 'firebase/firestore';
 
 const projectId = 'demo-barberly-rules';
 const rulesPath = fileURLToPath(new URL('../../firebase/firestore.rules', import.meta.url));
@@ -18,21 +18,43 @@ beforeEach(async () => {
   await env.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
     await setDoc(doc(db, 'admins/owner'), { role: 'owner' });
+    await setDoc(doc(db, 'admins/other'), { role: 'owner' });
     await setDoc(doc(db, 'profiles/customer'), { uid: 'customer', role: 'customer' });
     await setDoc(doc(db, 'shops/shop-a'), { ownerId: 'barber', name: 'Shop A' });
-    await setDoc(doc(db, 'shops/shop-a/reservations/r1'), { shopId: 'shop-a', status: 'waiting' });
+    await setDoc(doc(db, 'shops/shop-a/members/barber'), { uid: 'barber', role: 'owner' });
+    await setDoc(doc(db, 'shops/shop-a/members/customer'), { uid: 'customer', role: 'customer' });
+    await setDoc(doc(db, 'shops/shop-a/invitations/private'), { shopId: 'shop-a', used: false });
+    await setDoc(doc(db, 'shops/shop-a/meta/queue'), { sequence: 1, activeCount: 1 });
+    await setDoc(doc(db, 'shops/shop-a/publicQueue/r1'), { queueNumber: 1, status: 'waiting' });
+    await setDoc(doc(db, 'shops/shop-a/reservations/r1'), { shopId: 'shop-a', customerId: 'customer', status: 'waiting' });
+    await setDoc(doc(db, 'activeReservations/customer'), { shopId: 'shop-a', reservationId: 'r1', customerId: 'customer' });
   });
 });
 const signed = (uid) => env.authenticatedContext(uid, {
   email: uid + '@example.com', email_verified: true,
 }).firestore();
 
-test('provisioned owner can read platform-wide profiles, shops and reservations', async () => {
+test('provisioned owner can read only the dashboard datasets', async () => {
   const db = signed('owner');
+  await assertSucceeds(getDoc(doc(db, 'admins/owner')));
+  await assertFails(getDoc(doc(db, 'admins/other')));
+  await assertFails(getDocs(collection(db, 'admins')));
   await assertSucceeds(getDocs(collection(db, 'profiles')));
-  await assertSucceeds(getDocs(collection(db, 'shops')));
-  await assertSucceeds(getDocs(collection(db, 'shops/shop-a/reservations')));
   await assertSucceeds(getDoc(doc(db, 'profiles/customer')));
+  await assertSucceeds(getDocs(collection(db, 'shops')));
+  await assertSucceeds(getDoc(doc(db, 'shops/shop-a')));
+  await assertSucceeds(getDocs(collection(db, 'shops/shop-a/reservations')));
+  await assertSucceeds(getDocs(collectionGroup(db, 'reservations')));
+});
+
+test('platform owners cannot read tenant-private invitations, memberships or queue pointers', async () => {
+  const db = signed('owner');
+  await assertFails(getDoc(doc(db, 'shops/shop-a/members/barber')));
+  await assertFails(getDoc(doc(db, 'shops/shop-a/members/customer')));
+  await assertFails(getDoc(doc(db, 'shops/shop-a/invitations/private')));
+  await assertFails(getDoc(doc(db, 'shops/shop-a/meta/queue')));
+  await assertFails(getDoc(doc(db, 'shops/shop-a/publicQueue/r1')));
+  await assertFails(getDoc(doc(db, 'activeReservations/customer')));
 });
 
 test('admin record with a non-owner role does not grant platform access', async () => {
