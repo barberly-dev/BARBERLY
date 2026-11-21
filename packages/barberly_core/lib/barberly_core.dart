@@ -12,135 +12,153 @@ import 'app_update.dart';
 import 'notifications.dart';
 import 'spark_backend.dart';
 
-const _ink = Color(0xFF171717);
-const _gold = Color(0xFFD7B36A);
-const _cream = Color(0xFFF7F5F0);
-const _muted = Color(0xFF77736B);
-const _line = Color(0xFFE8E3D9);
-
-/// Reservation states that still occupy a place in the shop queue.
-const activeReservationStatuses = <String>['waiting', 'called', 'serving'];
-
-/// Returns true at the exact expiry millisecond, matching the trusted backend.
-bool isInvitationExpired(int expiresAtMillis, {int? nowMillis}) =>
-    expiresAtMillis <= (nowMillis ?? DateTime.now().millisecondsSinceEpoch);
-
-/// Returns a non-negative delay until an invitation should be hidden locally.
-Duration invitationExpiryDelay(int expiresAtMillis, {int? nowMillis}) {
-  final remaining =
-      expiresAtMillis - (nowMillis ?? DateTime.now().millisecondsSinceEpoch);
-  return Duration(milliseconds: remaining > 0 ? remaining : 0);
-}
-
-/// Normalizes Algerian local and international phone number input to E.164.
-String normalizeAlgerianPhone(String input) {
-  var value = input.trim().replaceAll(RegExp(r'[\s().-]'), '');
-  if (value.startsWith('00')) value = '+${value.substring(2)}';
-  if (value.startsWith('+')) return value;
-  if (value.startsWith('213')) return '+$value';
-  if (value.startsWith('0')) value = value.substring(1);
-  return '+213$value';
-}
-
-class BarberlyFirebase {
-  static String? error;
-  static Future<bool> initialize({required String appId}) async {
-    const apiKey = String.fromEnvironment('FIREBASE_API_KEY');
-    const senderId = String.fromEnvironment('FIREBASE_MESSAGING_SENDER_ID');
-    const projectId = String.fromEnvironment('FIREBASE_PROJECT_ID',
-        defaultValue: 'barberly-1f089');
-    if (apiKey.isEmpty || senderId.isEmpty || appId.isEmpty) {
-      error = 'Firebase settings are not configured for this Android app.';
-      return false;
-    }
-    try {
-      if (Firebase.apps.isEmpty) {
-        await Firebase.initializeApp(
-            options: FirebaseOptions(
-          apiKey: apiKey,
-          appId: appId,
-          messagingSenderId: senderId,
-          projectId: projectId,
-        ));
-      }
-      error = null;
-      return true;
-    } catch (e) {
-      error = e.toString();
-      return false;
-    }
-  }
-}
+const _ink = Color(0xFF14211F);
+const _gold = Color(0xFFC6F36B);
+const _cream = Color(0xFFF3F6F3);
+const _muted = Color(0xFF73817C);
+const _line = Color(0xFFE1E9E3);
 
 ThemeData _theme() {
+  const forest = Color(0xFF173D35);
+  const surface = Color(0xFFFFFFFF);
   final scheme = ColorScheme.fromSeed(
-      seedColor: _gold,
-      brightness: Brightness.light,
-      primary: _ink,
-      secondary: _gold,
-      surface: Colors.white);
+    seedColor: forest,
+    brightness: Brightness.light,
+    primary: forest,
+    secondary: _gold,
+    surface: surface,
+    error: const Color(0xFFB54747),
+  );
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
     scaffoldBackgroundColor: _cream,
+    visualDensity: VisualDensity.standard,
     appBarTheme: const AppBarTheme(
       backgroundColor: _cream,
       foregroundColor: _ink,
       elevation: 0,
+      scrolledUnderElevation: 0,
       centerTitle: false,
-      titleTextStyle:
-          TextStyle(color: _ink, fontSize: 19, fontWeight: FontWeight.w800),
+      titleTextStyle: TextStyle(
+        color: _ink,
+        fontSize: 20,
+        fontWeight: FontWeight.w900,
+        letterSpacing: -0.4,
+      ),
+      iconTheme: IconThemeData(color: _ink),
     ),
     textTheme: const TextTheme(
-      headlineSmall:
-          TextStyle(color: _ink, fontWeight: FontWeight.w800, height: 1.25),
-      titleLarge: TextStyle(color: _ink, fontWeight: FontWeight.w800),
-      titleMedium: TextStyle(color: _ink, fontWeight: FontWeight.w700),
-      bodyMedium: TextStyle(color: _muted, height: 1.45),
+      displaySmall: TextStyle(color: _ink, fontWeight: FontWeight.w900, height: 1.12, letterSpacing: -1),
+      headlineSmall: TextStyle(color: _ink, fontWeight: FontWeight.w900, height: 1.2, letterSpacing: -0.4),
+      titleLarge: TextStyle(color: _ink, fontWeight: FontWeight.w900, letterSpacing: -0.3),
+      titleMedium: TextStyle(color: _ink, fontWeight: FontWeight.w800),
+      titleSmall: TextStyle(color: _ink, fontWeight: FontWeight.w800),
+      bodyLarge: TextStyle(color: _ink, height: 1.5),
+      bodyMedium: TextStyle(color: _muted, height: 1.5),
+      bodySmall: TextStyle(color: _muted, height: 1.45),
+      labelLarge: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 0.1),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: Colors.white,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-      hintStyle: const TextStyle(color: Color(0xFFAAA59B)),
+      fillColor: surface,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 17, vertical: 17),
+      hintStyle: const TextStyle(color: Color(0xFFA0ACA5), fontSize: 13),
+      labelStyle: const TextStyle(color: _muted, fontWeight: FontWeight.w600),
+      prefixIconColor: const Color(0xFF82918A),
+      suffixIconColor: const Color(0xFF82918A),
       border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(15),
-          borderSide: const BorderSide(color: _line)),
+        borderRadius: BorderRadius.circular(18),
+        borderSide: const BorderSide(color: _line, width: 1.2),
+      ),
       enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(15),
-          borderSide: const BorderSide(color: _line)),
+        borderRadius: BorderRadius.circular(18),
+        borderSide: const BorderSide(color: _line, width: 1.2),
+      ),
       focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(15),
-          borderSide: const BorderSide(color: _gold, width: 1.6)),
+        borderRadius: BorderRadius.circular(18),
+        borderSide: const BorderSide(color: forest, width: 1.7),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(18),
+        borderSide: const BorderSide(color: Color(0xFFB54747)),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(18),
+        borderSide: const BorderSide(color: Color(0xFFB54747), width: 1.6),
+      ),
     ),
     cardTheme: CardThemeData(
-      color: Colors.white,
+      color: surface,
       elevation: 0,
       margin: EdgeInsets.zero,
+      surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: const BorderSide(color: _line)),
+        borderRadius: BorderRadius.circular(24),
+        side: const BorderSide(color: _line, width: 1),
+      ),
     ),
     filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
-      backgroundColor: _ink,
-      foregroundColor: _gold,
-      disabledBackgroundColor: const Color(0xFFE3E0D9),
-      disabledForegroundColor: _muted,
-      minimumSize: const Size.fromHeight(52),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-      textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
-    )),
+      style: FilledButton.styleFrom(
+        backgroundColor: forest,
+        foregroundColor: Colors.white,
+        disabledBackgroundColor: const Color(0xFFDCE4DE),
+        disabledForegroundColor: const Color(0xFF8A9690),
+        minimumSize: const Size.fromHeight(54),
+        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 15),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        textStyle: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15),
+      ),
+    ),
     outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(
-      foregroundColor: _ink,
-      side: const BorderSide(color: _line),
-      minimumSize: const Size.fromHeight(48),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-    )),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: forest,
+        side: const BorderSide(color: _line, width: 1.3),
+        minimumSize: const Size.fromHeight(50),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17)),
+        textStyle: const TextStyle(fontWeight: FontWeight.w800),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: forest,
+        textStyle: const TextStyle(fontWeight: FontWeight.w800),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+    ),
+    navigationBarTheme: NavigationBarThemeData(
+      height: 72,
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      indicatorColor: const Color(0xFFEAF5D9),
+      elevation: 10,
+      labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
+        fontSize: 11,
+        fontWeight: states.contains(WidgetState.selected) ? FontWeight.w900 : FontWeight.w600,
+        color: states.contains(WidgetState.selected) ? forest : _muted,
+      )),
+      iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
+        size: 23,
+        color: states.contains(WidgetState.selected) ? forest : _muted,
+      )),
+    ),
     snackBarTheme: SnackBarThemeData(
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: _ink,
+      contentTextStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+    ),
+    progressIndicatorTheme: const ProgressIndicatorThemeData(
+      color: forest,
+      linearTrackColor: _line,
+    ),
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith((states) =>
+        states.contains(WidgetState.selected) ? forest : const Color(0xFFCBD5CE)),
+      trackColor: WidgetStateProperty.resolveWith((states) =>
+        states.contains(WidgetState.selected) ? const Color(0xFFC6F36B) : const Color(0xFFE7ECE8)),
+    ),
+    dividerTheme: const DividerThemeData(color: _line, thickness: 1),
   );
 }
 
@@ -253,59 +271,93 @@ class _FirebaseSetupPage extends StatelessWidget {
 class _BrandMark extends StatelessWidget {
   const _BrandMark();
   @override
-  Widget build(BuildContext context) => Column(children: [
-        Container(
-          width: 76,
-          height: 76,
-          decoration: BoxDecoration(
-              color: _ink,
-              borderRadius: BorderRadius.circular(24),
-              boxShadow: const [
-                BoxShadow(
-                    color: Color(0x1F000000),
-                    blurRadius: 24,
-                    offset: Offset(0, 10))
-              ]),
-          child: const Icon(Icons.content_cut_rounded, size: 34, color: _gold),
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Container(
+        width: 84,
+        height: 84,
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF214F43), Color(0xFF102A25)],
+          ),
+          borderRadius: BorderRadius.circular(28),
+          boxShadow: const [
+            BoxShadow(color: Color(0x26214F43), blurRadius: 28, offset: Offset(0, 13)),
+          ],
         ),
-        const SizedBox(height: 14),
-        const Text('BARBERLY',
-            style: TextStyle(
-                color: _ink,
-                fontSize: 25,
-                fontWeight: FontWeight.w900,
-                letterSpacing: 3)),
-        const SizedBox(height: 3),
-        const Text('دورك منظم. ووقتك ثمين.',
-            style: TextStyle(color: _muted, fontSize: 9, letterSpacing: 1.4)),
-      ]);
+        child: const Stack(
+          alignment: Alignment.center,
+          children: [
+            Icon(Icons.content_cut_rounded, size: 37, color: _gold),
+            Positioned(
+              bottom: 10,
+              right: 10,
+              child: Icon(Icons.circle, size: 7, color: Colors.white),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 16),
+      const Text(
+        'BARBERLY',
+        style: TextStyle(
+          color: _ink,
+          fontSize: 27,
+          fontWeight: FontWeight.w900,
+          letterSpacing: 3.2,
+        ),
+      ),
+      const SizedBox(height: 5),
+      const Text(
+        'YOUR TIME. YOUR STYLE.',
+        style: TextStyle(color: _muted, fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 2.1),
+      ),
+    ],
+  );
 }
 
 class _InfoCard extends StatelessWidget {
-  const _InfoCard(
-      {required this.icon, required this.title, required this.body});
+  const _InfoCard({required this.icon, required this.title, required this.body});
   final IconData icon;
   final String title;
   final String body;
   @override
-  Widget build(BuildContext context) => Card(
-          child: Padding(
-        padding: const EdgeInsets.all(17),
-        child: Row(children: [
-          Icon(icon, color: _gold, size: 27),
-          const SizedBox(width: 14),
-          Expanded(
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                Text(title,
-                    style: const TextStyle(
-                        color: _ink, fontWeight: FontWeight.w800)),
-                const SizedBox(height: 4),
-                Text(body, style: const TextStyle(fontSize: 13)),
-              ])),
-        ]),
-      ));
+  Widget build(BuildContext context) => Container(
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(22),
+      border: Border.all(color: _line),
+    ),
+    padding: const EdgeInsets.all(18),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 48,
+          height: 48,
+          decoration: BoxDecoration(
+            color: const Color(0xFFEEF5E9),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Icon(icon, color: const Color(0xFF285A4B), size: 24),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: const TextStyle(color: _ink, fontWeight: FontWeight.w900, fontSize: 14)),
+              const SizedBox(height: 5),
+              Text(body, style: const TextStyle(fontSize: 12, color: _muted, height: 1.5)),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _AuthGate extends StatelessWidget {
@@ -2572,55 +2624,106 @@ class _QueueCountdownState extends State<_QueueCountdown> {
 }
 
 class _WelcomeCard extends StatelessWidget {
-  const _WelcomeCard(
-      {required this.title,
-      required this.subtitle,
-      required this.status,
-      required this.isOpen});
+  const _WelcomeCard({
+    required this.title,
+    required this.subtitle,
+    required this.status,
+    required this.isOpen,
+  });
   final String title;
   final String subtitle;
   final String status;
   final bool isOpen;
+
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(21),
-        decoration: BoxDecoration(
-          color: _ink,
-          borderRadius: BorderRadius.circular(22),
-          gradient: const LinearGradient(
-              begin: Alignment.topRight,
-              end: Alignment.bottomLeft,
-              colors: [_ink, Color(0xFF30302D)]),
-        ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            const Icon(Icons.content_cut_rounded, color: _gold, size: 25),
-            const Spacer(),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                  color: isOpen
-                      ? const Color(0x263EBB75)
-                      : const Color(0x26FFFFFF),
-                  borderRadius: BorderRadius.circular(20)),
-              child: Text(status,
-                  style: TextStyle(
-                      color: isOpen ? const Color(0xFF9BE5B9) : Colors.white70,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800)),
+    width: double.infinity,
+    padding: const EdgeInsets.fromLTRB(22, 21, 22, 23),
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(28),
+      gradient: const LinearGradient(
+        begin: Alignment.topRight,
+        end: Alignment.bottomLeft,
+        colors: [Color(0xFF214F43), Color(0xFF102A25), Color(0xFF0D201D)],
+      ),
+      boxShadow: const [
+        BoxShadow(color: Color(0x1F173D35), blurRadius: 24, offset: Offset(0, 12)),
+      ],
+    ),
+    child: Stack(
+      children: [
+        Positioned(
+          left: -30,
+          bottom: -55,
+          child: Container(
+            width: 150,
+            height: 150,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.white.withValues(alpha: 0.07), width: 22),
             ),
-          ]),
-          const SizedBox(height: 18),
-          Text(title,
-              style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 21,
-                  fontWeight: FontWeight.w900)),
-          const SizedBox(height: 6),
-          Text(subtitle,
-              style: const TextStyle(color: Colors.white70, fontSize: 12)),
-        ]),
-      );
+          ),
+        ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(15),
+                  ),
+                  child: const Icon(Icons.content_cut_rounded, color: _gold, size: 22),
+                ),
+                const Spacer(),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: isOpen ? const Color(0x263FE28A) : Colors.white.withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(30),
+                    border: Border.all(color: isOpen ? const Color(0x665FE6A1) : Colors.white24),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          color: isOpen ? const Color(0xFF78E6A8) : Colors.white54,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 7),
+                      Text(status, style: TextStyle(
+                        color: isOpen ? const Color(0xFFB8F4CF) : Colors.white70,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w900,
+                      )),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 23),
+            Text(title, maxLines: 2, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.w900, height: 1.2)),
+            const SizedBox(height: 7),
+            Text(subtitle, style: const TextStyle(color: Color(0xFFC4D4CD), fontSize: 12, height: 1.5)),
+            const SizedBox(height: 17),
+            Container(
+              width: 42,
+              height: 4,
+              decoration: BoxDecoration(color: _gold, borderRadius: BorderRadius.circular(8)),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
 }
 
 class _Metric extends StatelessWidget {
@@ -2638,32 +2741,52 @@ class _Metric extends StatelessWidget {
 }
 
 class _MetricCard extends StatelessWidget {
-  const _MetricCard(
-      {required this.value, required this.label, required this.icon});
+  const _MetricCard({required this.value, required this.label, required this.icon});
   final String value;
   final String label;
   final IconData icon;
+
   @override
-  Widget build(BuildContext context) => Card(
-          child: Padding(
-        padding: const EdgeInsets.all(15),
-        child: Row(children: [
-          Icon(icon, color: _gold, size: 25),
-          const SizedBox(width: 10),
-          Expanded(
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                Text(value,
-                    style: const TextStyle(
-                        color: _ink,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w900)),
-                Text(label,
-                    style: const TextStyle(color: _muted, fontSize: 10)),
-              ])),
-        ]),
-      ));
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 15),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(21),
+      border: Border.all(color: _line),
+    ),
+    child: Row(
+      children: [
+        Container(
+          width: 42,
+          height: 42,
+          decoration: BoxDecoration(
+            color: const Color(0xFFF0F5EC),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Icon(icon, color: const Color(0xFF315D4F), size: 21),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerRight,
+                child: Text(value, style: const TextStyle(
+                  color: _ink, fontSize: 21, fontWeight: FontWeight.w900, height: 1.1,
+                )),
+              ),
+              const SizedBox(height: 4),
+              Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: _muted, fontSize: 10, fontWeight: FontWeight.w700)),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _StatusPill extends StatelessWidget {
@@ -2673,19 +2796,21 @@ class _StatusPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = switch (status) {
       'called' => const Color(0xFFB7791F),
-      'serving' || 'completed' => const Color(0xFF276749),
-      'cancelled' => const Color(0xFF9B2C2C),
+      'serving' || 'completed' => const Color(0xFF247A52),
+      'cancelled' => const Color(0xFFB54747),
       'skipped' => const Color(0xFF718096),
-      _ => const Color(0xFF52647A),
+      _ => const Color(0xFF315D4F),
     };
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.10),
-          borderRadius: BorderRadius.circular(20)),
-      child: Text(_statusLabel(status),
-          style: TextStyle(
-              color: color, fontSize: 11, fontWeight: FontWeight.w800)),
+        color: color.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(30),
+        border: Border.all(color: color.withValues(alpha: 0.18)),
+      ),
+      child: Text(_statusLabel(status), style: TextStyle(
+        color: color, fontSize: 11, fontWeight: FontWeight.w900,
+      )),
     );
   }
 }
