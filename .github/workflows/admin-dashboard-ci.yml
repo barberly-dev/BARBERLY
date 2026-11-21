@@ -1,0 +1,27 @@
+name: BARBERLY Admin Dashboard CI
+on:
+  push:
+    branches: [main, admin-dashboard-v1]
+    paths: ['admin/**', '.github/workflows/admin-dashboard-ci.yml']
+  pull_request:
+    paths: ['admin/**', '.github/workflows/admin-dashboard-ci.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: barberly-admin-dashboard-\${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: admin
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: npm install
+      - run: npm run build
+      - run: test -s dist/index.html

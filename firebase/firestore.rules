@@ -5,6 +5,11 @@ service cloud.firestore {
       return request.auth != null && request.auth.token.email_verified == true;
     }
 
+    // Only project-owner-provisioned records grant platform administration.
+    function isAdmin() {
+      return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
     function self(uid) {
       return signedIn() && request.auth.uid == uid;
     }
@@ -325,8 +330,16 @@ service cloud.firestore {
         ];
     }
 
+    match /admins/{uid} {
+      allow get: if self(uid);
+      allow list, create, update, delete: if false;
+    }
+
+    // Verified, manually provisioned admins receive platform-wide read access only.
+    // All existing client write restrictions remain in force.
     match /{document=**} {
-      allow read, write: if false;
+      allow read: if isAdmin();
+      allow write: if false;
     }
   }
 }
