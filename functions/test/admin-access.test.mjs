@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
 import { collection, doc, getDoc, getDocs, setDoc, updateDoc } from 'firebase/firestore';
 
-const projectId = 'demo-barberly-admin-rules';
+const projectId = 'demo-barberly-rules';
 const rulesPath = fileURLToPath(new URL('../../firebase/firestore.rules', import.meta.url));
 let env;
 
