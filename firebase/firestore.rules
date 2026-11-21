@@ -194,27 +194,44 @@ service cloud.firestore {
       }
 
       match /invitations/{token} {
-        allow get: if signedIn()
-          && get(profilePath(request.auth.uid)).data.role == 'customer'
-          && !('shopId' in get(profilePath(request.auth.uid)).data)
-          && resource.data.used == false
-          && resource.data.expiresAt > request.time;
+        // Staff can read their own invitation while finalizing its server-based expiry.
+        // Customers can read only a finalized, unused invitation that is still valid.
+        allow get: if isStaff(shopId)
+          || (signedIn()
+            && get(profilePath(request.auth.uid)).data.role == 'customer'
+            && !('shopId' in get(profilePath(request.auth.uid)).data)
+            && resource.data.used == false
+            && ('expiresAt' in resource.data)
+            && resource.data.expiresAt is timestamp
+            && resource.data.expiresAt > request.time);
         allow list: if false;
+        // Create with a server timestamp first; the owner then finalizes expiry from
+        // that trusted timestamp, avoiding dependence on the phone's local clock.
         allow create: if isStaff(shopId)
           && request.resource.data.shopId == shopId
           && request.resource.data.shopName is string
           && request.resource.data.createdBy == request.auth.uid
           && request.resource.data.createdAt == request.time
           && request.resource.data.used == false
-          && request.resource.data.expiresAt > request.time
-          && request.resource.data.expiresAt <= request.time + duration.value(15, 'm')
+          && !('expiresAt' in request.resource.data)
           && request.resource.data.keys().hasOnly([
-            'shopId', 'shopName', 'createdBy', 'createdAt', 'expiresAt', 'used'
+            'shopId', 'shopName', 'createdBy', 'createdAt', 'used'
           ]);
-        allow update: if signedIn()
+        allow update: if (
+          isStaff(shopId)
+          && resource.data.used == false
+          && !('expiresAt' in resource.data)
+          && resource.data.createdAt is timestamp
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['expiresAt'])
+          && request.resource.data.expiresAt is timestamp
+          && request.resource.data.expiresAt == resource.data.createdAt + duration.value(15, 'm')
+          && request.resource.data.expiresAt > request.time
+        ) || (
+          signedIn()
           && get(profilePath(request.auth.uid)).data.role == 'customer'
           && !('shopId' in get(profilePath(request.auth.uid)).data)
           && resource.data.used == false
+          && ('expiresAt' in resource.data)
           && resource.data.expiresAt > request.time
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'used', 'usedBy', 'usedAt'
@@ -223,7 +240,8 @@ service cloud.firestore {
           && request.resource.data.usedBy == request.auth.uid
           && request.resource.data.usedAt == request.time
           && getAfter(memberPath(shopId, request.auth.uid)).data.invitationId == token
-          && getAfter(profilePath(request.auth.uid)).data.shopId == shopId;
+          && getAfter(profilePath(request.auth.uid)).data.shopId == shopId
+        );
         allow delete: if false;
       }
 
