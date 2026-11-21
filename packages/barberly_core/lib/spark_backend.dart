@@ -69,25 +69,36 @@ class SparkBackend {
     final token = base64UrlEncode(
       List<int>.generate(32, (_) => random.nextInt(256)),
     ).replaceAll('=', '');
-    final expiresAt = Timestamp.fromDate(
-      DateTime.now().toUtc().add(const Duration(minutes: 15)),
-    );
-    await _db
+    final invitationRef = _db
         .collection('shops')
         .doc(shopId)
         .collection('invitations')
-        .doc(token)
-        .set({
+        .doc(token);
+    await invitationRef.set({
       'shopId': shopId,
       'shopName': shopName,
       'createdBy': uid,
       'createdAt': FieldValue.serverTimestamp(),
-      'expiresAt': expiresAt,
       'used': false,
     });
+    final created = await invitationRef.get(
+      const GetOptions(source: Source.server),
+    );
+    final createdAt = created.data()?['createdAt'];
+    if (createdAt is! Timestamp) {
+      throw StateError('تعذر الحصول على وقت الخادم لإنشاء الدعوة. حاول مجدداً.');
+    }
+    final serverOffsetMillis =
+        createdAt.millisecondsSinceEpoch - DateTime.now().millisecondsSinceEpoch;
+    final expiresAt = Timestamp.fromMillisecondsSinceEpoch(
+      createdAt.millisecondsSinceEpoch +
+          const Duration(minutes: 15).inMilliseconds,
+    );
+    await invitationRef.update({'expiresAt': expiresAt});
     return {
       'token': token,
       'expiresAtMillis': expiresAt.millisecondsSinceEpoch,
+      'serverOffsetMillis': serverOffsetMillis,
       'shopName': shopName,
     };
   }
