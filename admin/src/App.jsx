@@ -31,9 +31,21 @@ export default function App() {
    try{
     await u.reload();
     if(!u.emailVerified){setVerificationRequired(true);setError('يجب تأكيد البريد الإلكتروني أولاً.');await signOut(auth);}
-    else if((await getDoc(doc(db,'admins',u.uid))).data()?.role==='owner'){setVerificationRequired(false);setAllowed(true);setError('');}
-    else{setError('هذا الحساب غير مخوّل لإدارة المنصة.');await signOut(auth);}
-   }catch(e){setError('تعذر التحقق من الصلاحية: '+e.message);await signOut(auth);}
+    else {
+     // Refresh the Firebase ID token so the email_verified claim is current
+     // before Firestore evaluates the owner-document security rule.
+     await u.getIdToken(true);
+     const adminSnapshot=await getDoc(doc(db,'admins',u.uid));
+     if(adminSnapshot.data()?.role==='owner'){setVerificationRequired(false);setAllowed(true);setError('');}
+     else{setError('تم تأكيد البريد، لكن هذا الحساب غير مسجل كمالك في admins/{UID}.');await signOut(auth);}
+    }
+   }catch(e){
+    const detail=e.code==='permission-denied'
+     ? 'تم تسجيل الدخول، لكن Firestore رفض قراءة سجل المالك. تحقق من نشر قواعد firebase/firestore.rules ومن وجود admins/{UID} بالحقل role = owner.'
+     : e.message;
+    setError('تعذر التحقق من الصلاحية: '+detail);
+    await signOut(auth);
+   }
    finally{setChecking(false);}
   });
  },[]);
