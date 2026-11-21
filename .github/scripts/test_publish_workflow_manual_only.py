@@ -15,14 +15,11 @@ class PublishWorkflowSafetyTests(unittest.TestCase):
         source = WORKFLOW.read_text(encoding="utf-8")
         triggers = source.split("\npermissions:", maxsplit=1)[0]
 
-        self.assertRegex(
+        events = re.findall(
+            r"(?m)^[ \\t]+([A-Za-z_]+):[ \\t]*(?:#.*)?$",
             triggers,
-            re.compile(r"(?m)^on:\s*\n\s+workflow_dispatch:\s*(?:\n|$)"),
         )
-        self.assertNotRegex(
-            triggers,
-            re.compile(r"(?m)^\s+(?:push|pull_request|schedule):"),
-        )
+        self.assertEqual(events, ["workflow_dispatch"])
 
 
 if __name__ == "__main__":
