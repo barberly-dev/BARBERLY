@@ -93,9 +93,9 @@ class SparkBackend {
     final serverOffsetMillis =
         createdAt.millisecondsSinceEpoch -
             DateTime.now().millisecondsSinceEpoch;
-    final expiresAt = Timestamp.fromMillisecondsSinceEpoch(
-      createdAt.millisecondsSinceEpoch +
-          const Duration(minutes: 15).inMilliseconds,
+    final expiresAt = Timestamp(
+      createdAt.seconds + const Duration(minutes: 15).inSeconds,
+      createdAt.nanoseconds,
     );
     await invitationRef.update({'expiresAt': expiresAt});
     return {
