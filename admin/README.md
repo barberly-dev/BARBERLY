@@ -27,3 +27,24 @@ Firestore rules grant platform-wide read access only to verified users with a ma
 ## Data limits
 
 The first release loads at most 500 profiles, 300 shops, and 300 reservation documents. Displayed metrics are counts of loaded records, not lifetime totals if a collection exceeds its limit.
+
+
+## Firebase Hosting deployment
+
+The dashboard is hosted separately from the Android apps at the Firebase Hosting site for project `barberly-1f089`. The Hosting target publishes only `admin/dist`; it does not deploy Cloud Functions or Firestore rules.
+
+### One-time GitHub deployment credential
+
+The workflow `.github/workflows/deploy-admin-dashboard.yml` builds the dashboard and deploys it to the **live** Hosting channel after changes reach `main`. It expects a repository Actions secret named:
+
+`FIREBASE_SERVICE_ACCOUNT_BARBERLY_1F089`
+
+Create a dedicated Google Cloud service account for deployment, grant it the Firebase Hosting Admin role (and Service Usage Consumer if required by the project), create a JSON key, then add the complete JSON as the repository secret under **GitHub → Settings → Secrets and variables → Actions**. Never commit the JSON key or paste it into chat. Restrict access to the repository and rotate/revoke the key if it is ever exposed.
+
+After the secret is saved, run **GitHub → Actions → Deploy BARBERLY Admin Dashboard → Run workflow** on `main`. A successful run publishes the dashboard at:
+
+`https://barberly-1f089.web.app`
+
+The dashboard requires a verified Firebase Authentication account and the matching `admins/{uid}` document with `role: "owner"`.
+
+This deployment workflow deploys Hosting only. Firestore rules and Functions are intentionally not deployed by it.
