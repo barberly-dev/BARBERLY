@@ -9,7 +9,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: barberly-admin-dashboard-\${{ github.ref }}
+  group: barberly-admin-dashboard-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   build:
