@@ -251,8 +251,9 @@ test('private invitation can be redeemed once and then reserve/cancel atomically
   const createdAt = createdInvitation.data()?.createdAt;
   assert.ok(createdAt instanceof Timestamp);
   await assertFails(getDoc(customerInviteRef));
-  const expiresAt = Timestamp.fromMillis(
-    createdAt.toMillis() + 15 * 60 * 1000,
+  const expiresAt = new Timestamp(
+    createdAt.seconds + 15 * 60,
+    createdAt.nanoseconds,
   );
   await assertSucceeds(updateDoc(inviteRef, { expiresAt }));
   await assertFails(updateDoc(inviteRef, {
