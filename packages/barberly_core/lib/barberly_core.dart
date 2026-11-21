@@ -2307,6 +2307,7 @@ class _InvitationsTab extends StatefulWidget {
 class _InvitationsTabState extends State<_InvitationsTab> {
   String? _token;
   int? _expiresAt;
+  int _serverOffsetMillis = 0;
   bool _busy = false;
   String? _error;
   Timer? _expiryTimer;
@@ -2324,6 +2325,7 @@ class _InvitationsTabState extends State<_InvitationsTab> {
       _error = null;
       _token = null;
       _expiresAt = null;
+      _serverOffsetMillis = 0;
     });
     try {
       final result = await SparkBackend.createInvitation(
@@ -2333,14 +2335,21 @@ class _InvitationsTabState extends State<_InvitationsTab> {
       );
       if (!mounted) return;
       final expiresAt = (result['expiresAtMillis'] as num?)?.toInt();
+      final serverOffset =
+          (result['serverOffsetMillis'] as num?)?.toInt() ?? 0;
       setState(() {
         _token = result['token'] as String?;
         _expiresAt = expiresAt;
+        _serverOffsetMillis = serverOffset;
       });
       if (expiresAt != null) {
-        _expiryTimer = Timer(invitationExpiryDelay(expiresAt), () {
-          if (mounted) setState(() {});
-        });
+        final serverNow = DateTime.now().millisecondsSinceEpoch + serverOffset;
+        _expiryTimer = Timer(
+          invitationExpiryDelay(expiresAt, nowMillis: serverNow),
+          () {
+            if (mounted) setState(() {});
+          },
+        );
       }
     } catch (e) {
       if (mounted) setState(() => _error = _friendlyError(e));
@@ -2354,7 +2363,10 @@ class _InvitationsTabState extends State<_InvitationsTab> {
     final data = _token == null
         ? null
         : 'barberly://join?shopId=${widget.shopId}&token=$_token';
-    final expired = _expiresAt != null && isInvitationExpired(_expiresAt!);
+    final serverNow =
+        DateTime.now().millisecondsSinceEpoch + _serverOffsetMillis;
+    final expired = _expiresAt != null &&
+        isInvitationExpired(_expiresAt!, nowMillis: serverNow);
     return ListView(padding: const EdgeInsets.all(20), children: [
       Text('دعوة زبون جديد', style: Theme.of(context).textTheme.headlineSmall),
       const SizedBox(height: 8),
