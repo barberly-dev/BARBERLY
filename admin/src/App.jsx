@@ -28,7 +28,7 @@ export default function App() {
    try{
     await u.reload();
     if(!u.emailVerified){setError('يجب تأكيد البريد الإلكتروني أولاً.');await signOut(auth);}
-    else if((await getDoc(doc(db,'admins',u.uid))).exists()){setAllowed(true);setError('');}
+    else if((await getDoc(doc(db,'admins',u.uid))).data()?.role==='owner'){setAllowed(true);setError('');}
     else{setError('هذا الحساب غير مخوّل لإدارة المنصة.');await signOut(auth);}
    }catch(e){setError('تعذر التحقق من الصلاحية: '+e.message);await signOut(auth);}
    finally{setChecking(false);}
