@@ -74,6 +74,17 @@ test('ordinary users cannot read platform-wide data', async () => {
   await assertFails(getDocs(collectionGroup(db, 'reservations')));
 });
 
+test('unverified platform owners cannot read admin or dashboard data', async () => {
+  const unverified = env.authenticatedContext('owner', {
+    email: 'owner@example.com',
+    email_verified: false,
+  }).firestore();
+  await assertFails(getDoc(doc(unverified, 'admins/owner')));
+  await assertFails(getDocs(collection(unverified, 'profiles')));
+  await assertFails(getDocs(collection(unverified, 'shops')));
+  await assertFails(getDocs(collectionGroup(unverified, 'reservations')));
+});
+
 test('admin access remains read-only and cannot be self-granted', async () => {
   const admin = signed('owner');
   const user = signed('customer');
