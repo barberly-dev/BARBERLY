@@ -2715,9 +2715,6 @@ class _WelcomeCard extends StatelessWidget {
   final String status;
   final bool isOpen;
 
-  static const _heroImage =
-      'https://images.unsplash.com/photo-1582771498000-8ad44e6c84db?auto=format&fit=crop&w=1400&q=85';
-
   @override
   Widget build(BuildContext context) => ClipRRect(
     borderRadius: BorderRadius.circular(28),
@@ -2736,13 +2733,6 @@ class _WelcomeCard extends StatelessWidget {
       ),
       child: Stack(
         children: [
-          Positioned.fill(
-            child: Image.network(
-              _heroImage,
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => const SizedBox.expand(),
-            ),
-          ),
           Positioned.fill(
             child: DecoratedBox(
               decoration: BoxDecoration(
@@ -2837,16 +2827,8 @@ class _HaircutGallery extends StatelessWidget {
   const _HaircutGallery();
 
   static const _styles = [
-    (
-      'تدرّج جانبي',
-      'Fade',
-      'https://images.unsplash.com/photo-1654097800183-574ba7368f74?auto=format&fit=crop&w=900&q=82',
-    ),
-    (
-      'قصة كلاسيكية عصرية',
-      'Classic',
-      'https://images.unsplash.com/photo-1582771498000-8ad44e6c84db?auto=format&fit=crop&w=900&q=82',
-    ),
+    ('تدرّج جانبي', 'Fade'),
+    ('قصة كلاسيكية عصرية', 'Classic'),
   ];
 
   @override
@@ -2873,12 +2855,24 @@ class _HaircutGallery extends StatelessWidget {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    Image.network(
-                      style.$3,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Container(
-                        color: const Color(0xFFE5EBF5),
-                        child: const Icon(Icons.content_cut_rounded, size: 38, color: _muted),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: index == 0
+                              ? const [Color(0xFF2855F5), Color(0xFF172033)]
+                              : const [Color(0xFFFFA51F), Color(0xFF7A3E13)],
+                        ),
+                      ),
+                      child: Center(
+                        child: Icon(
+                          index == 0
+                              ? Icons.content_cut_rounded
+                              : Icons.face_retouching_natural_rounded,
+                          size: 58,
+                          color: Colors.white.withValues(alpha: 0.92),
+                        ),
                       ),
                     ),
                     const DecoratedBox(
