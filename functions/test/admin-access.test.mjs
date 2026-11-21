@@ -35,6 +35,13 @@ test('provisioned owner can read platform-wide profiles, shops and reservations'
   await assertSucceeds(getDoc(doc(db, 'profiles/customer')));
 });
 
+test('admin record with a non-owner role does not grant platform access', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'admins/limited'), { role: 'staff' });
+  });
+  await assertFails(getDocs(collection(signed('limited'), 'profiles')));
+});
+
 test('ordinary users cannot read platform-wide data', async () => {
   const db = signed('customer');
   await assertFails(getDocs(collection(db, 'profiles')));
