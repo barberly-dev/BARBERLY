@@ -1712,7 +1712,9 @@ class _CustomerShopPageState extends State<_CustomerShopPage> {
                     : 'المحل لا يستقبل الحجوزات حالياً',
                 status: open ? 'مفتوح' : 'مغلق',
                 isOpen: open),
-            const SizedBox(height: 16),
+            const SizedBox(height: 18),
+            const _HaircutGallery(),
+            const SizedBox(height: 18),
             StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
               stream: activeRef.snapshots(),
               builder: (context, activeSnapshot) {
@@ -2147,7 +2149,9 @@ class _QueueTab extends StatelessWidget {
               : 'المحل متوقف مؤقتاً عن استقبال الحجوزات',
           status: open ? 'مفتوح' : 'مغلق',
           isOpen: open),
-      const SizedBox(height: 14),
+      const SizedBox(height: 18),
+      const _HaircutGallery(),
+      const SizedBox(height: 18),
       Row(children: [
         Expanded(
             child: _MetricCard(
@@ -2711,94 +2715,202 @@ class _WelcomeCard extends StatelessWidget {
   final String status;
   final bool isOpen;
 
+  static const _heroImage =
+      'https://images.unsplash.com/photo-1582771498000-8ad44e6c84db?auto=format&fit=crop&w=1400&q=85';
+
   @override
-  Widget build(BuildContext context) => Container(
-    width: double.infinity,
-    padding: const EdgeInsets.fromLTRB(22, 21, 22, 23),
-    decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(28),
-      gradient: const LinearGradient(
-        begin: Alignment.topRight,
-        end: Alignment.bottomLeft,
-        colors: [Color(0xFF214F43), Color(0xFF102A25), Color(0xFF0D201D)],
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(28),
+    child: Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(22, 21, 22, 23),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+          colors: [Color(0xFF172033), Color(0xFF102A25), Color(0xFF0D201D)],
+        ),
+        boxShadow: [
+          BoxShadow(color: Color(0x1F173D35), blurRadius: 24, offset: Offset(0, 12)),
+        ],
       ),
-      boxShadow: const [
-        BoxShadow(color: Color(0x1F173D35), blurRadius: 24, offset: Offset(0, 12)),
-      ],
-    ),
-    child: Stack(
-      children: [
-        Positioned(
-          left: -30,
-          bottom: -55,
-          child: Container(
-            width: 150,
-            height: 150,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(color: Colors.white.withValues(alpha: 0.07), width: 22),
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: Image.network(
+              _heroImage,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => const SizedBox.expand(),
             ),
           ),
-        ),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.10),
-                    borderRadius: BorderRadius.circular(15),
-                  ),
-                  child: const Icon(Icons.content_cut_rounded, color: _gold, size: 22),
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.centerRight,
+                  end: Alignment.centerLeft,
+                  colors: [
+                    const Color(0xFF101827).withValues(alpha: 0.96),
+                    const Color(0xFF101827).withValues(alpha: 0.76),
+                    const Color(0xFF101827).withValues(alpha: 0.38),
+                  ],
                 ),
-                const Spacer(),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: isOpen ? const Color(0x263FE28A) : Colors.white.withValues(alpha: 0.10),
-                    borderRadius: BorderRadius.circular(30),
-                    border: Border.all(color: isOpen ? const Color(0x665FE6A1) : Colors.white24),
+              ),
+            ),
+          ),
+          Positioned(
+            left: -30,
+            bottom: -55,
+            child: Container(
+              width: 150,
+              height: 150,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white.withValues(alpha: 0.07), width: 22),
+              ),
+            ),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(15),
+                    ),
+                    child: const Icon(Icons.content_cut_rounded, color: _gold, size: 22),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 7,
-                        height: 7,
-                        decoration: BoxDecoration(
-                          color: isOpen ? const Color(0xFF78E6A8) : Colors.white54,
-                          shape: BoxShape.circle,
+                  const Spacer(),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: isOpen ? const Color(0x263FE28A) : Colors.white.withValues(alpha: 0.10),
+                      borderRadius: BorderRadius.circular(30),
+                      border: Border.all(color: isOpen ? const Color(0x665FE6A1) : Colors.white24),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            color: isOpen ? const Color(0xFF78E6A8) : Colors.white54,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 7),
+                        Text(status, style: TextStyle(
+                          color: isOpen ? const Color(0xFFB8F4CF) : Colors.white70,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w900,
+                        )),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 23),
+              Text(title, maxLines: 2, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.w900, height: 1.2)),
+              const SizedBox(height: 7),
+              Text(subtitle, style: const TextStyle(color: Color(0xFFE5EAF3), fontSize: 15, height: 1.5)),
+              const SizedBox(height: 17),
+              Container(
+                width: 42,
+                height: 4,
+                decoration: BoxDecoration(color: _gold, borderRadius: BorderRadius.circular(8)),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _HaircutGallery extends StatelessWidget {
+  const _HaircutGallery();
+
+  static const _styles = [
+    (
+      'تدرّج جانبي',
+      'Fade',
+      'https://images.unsplash.com/photo-1654097800183-574ba7368f74?auto=format&fit=crop&w=900&q=82',
+    ),
+    (
+      'قصة كلاسيكية عصرية',
+      'Classic',
+      'https://images.unsplash.com/photo-1582771498000-8ad44e6c84db?auto=format&fit=crop&w=900&q=82',
+    ),
+  ];
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text('إلهام قصات الشعر', style: Theme.of(context).textTheme.titleLarge),
+      const SizedBox(height: 5),
+      const Text('اختر الستايل الذي يعجبك وورّيه لحلاقك.',
+        style: TextStyle(color: _muted, fontSize: 14)),
+      const SizedBox(height: 12),
+      SizedBox(
+        height: 184,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          itemCount: _styles.length,
+          separatorBuilder: (_, __) => const SizedBox(width: 12),
+          itemBuilder: (context, index) {
+            final style = _styles[index];
+            return SizedBox(
+              width: 158,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(20),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Image.network(
+                      style.$3,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => Container(
+                        color: const Color(0xFFE5EBF5),
+                        child: const Icon(Icons.content_cut_rounded, size: 38, color: _muted),
+                      ),
+                    ),
+                    const DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [Colors.transparent, Color(0xD9000000)],
                         ),
                       ),
-                      const SizedBox(width: 7),
-                      Text(status, style: TextStyle(
-                        color: isOpen ? const Color(0xFFB8F4CF) : Colors.white70,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w900,
-                      )),
-                    ],
-                  ),
+                    ),
+                    Positioned(
+                      right: 12,
+                      left: 12,
+                      bottom: 12,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(style.$1, maxLines: 2, overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w900)),
+                          Text(style.$2, style: const TextStyle(color: Color(0xFFFFC45C), fontSize: 12, fontWeight: FontWeight.w800)),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-            const SizedBox(height: 23),
-            Text(title, maxLines: 2, overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.w900, height: 1.2)),
-            const SizedBox(height: 7),
-            Text(subtitle, style: const TextStyle(color: Color(0xFFC4D4CD), fontSize: 12, height: 1.5)),
-            const SizedBox(height: 17),
-            Container(
-              width: 42,
-              height: 4,
-              decoration: BoxDecoration(color: _gold, borderRadius: BorderRadius.circular(8)),
-            ),
-          ],
+              ),
+            );
+          },
         ),
-      ],
-    ),
+      ),
+    ],
   );
 }
 
