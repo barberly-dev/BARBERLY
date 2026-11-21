@@ -12,11 +12,11 @@ import 'app_update.dart';
 import 'notifications.dart';
 import 'spark_backend.dart';
 
-const _ink = Color(0xFF14211F);
-const _gold = Color(0xFFC6F36B);
-const _cream = Color(0xFFF3F6F3);
-const _muted = Color(0xFF73817C);
-const _line = Color(0xFFE1E9E3);
+const _ink = Color(0xFF172033);
+const _gold = Color(0xFFFFB020);
+const _cream = Color(0xFFF4F7FF);
+const _muted = Color(0xFF65718A);
+const _line = Color(0xFFDCE4F2);
 
 /// Reservation states that still occupy a place in the shop queue.
 const activeReservationStatuses = <String>['waiting', 'called', 'serving'];
@@ -73,15 +73,18 @@ class BarberlyFirebase {
 }
 
 ThemeData _theme() {
-  const forest = Color(0xFF173D35);
+  const primary = Color(0xFF2855F5);
+  const secondary = Color(0xFFFFA51F);
+  const success = Color(0xFF12A875);
   const surface = Color(0xFFFFFFFF);
   final scheme = ColorScheme.fromSeed(
-    seedColor: forest,
+    seedColor: primary,
     brightness: Brightness.light,
-    primary: forest,
-    secondary: _gold,
+    primary: primary,
+    secondary: secondary,
+    tertiary: success,
     surface: surface,
-    error: const Color(0xFFB54747),
+    error: const Color(0xFFE5484D),
   );
   return ThemeData(
     useMaterial3: true,
@@ -96,123 +99,130 @@ ThemeData _theme() {
       centerTitle: false,
       titleTextStyle: TextStyle(
         color: _ink,
-        fontSize: 20,
+        fontSize: 24,
         fontWeight: FontWeight.w900,
         letterSpacing: -0.4,
       ),
-      iconTheme: IconThemeData(color: _ink),
+      iconTheme: IconThemeData(color: _ink, size: 27),
     ),
     textTheme: const TextTheme(
-      displaySmall: TextStyle(color: _ink, fontWeight: FontWeight.w900, height: 1.12, letterSpacing: -1),
-      headlineSmall: TextStyle(color: _ink, fontWeight: FontWeight.w900, height: 1.2, letterSpacing: -0.4),
-      titleLarge: TextStyle(color: _ink, fontWeight: FontWeight.w900, letterSpacing: -0.3),
-      titleMedium: TextStyle(color: _ink, fontWeight: FontWeight.w800),
-      titleSmall: TextStyle(color: _ink, fontWeight: FontWeight.w800),
-      bodyLarge: TextStyle(color: _ink, height: 1.5),
-      bodyMedium: TextStyle(color: _muted, height: 1.5),
-      bodySmall: TextStyle(color: _muted, height: 1.45),
-      labelLarge: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 0.1),
+      displayLarge: TextStyle(color: _ink, fontSize: 36, fontWeight: FontWeight.w900, height: 1.12),
+      displayMedium: TextStyle(color: _ink, fontSize: 32, fontWeight: FontWeight.w900, height: 1.12),
+      displaySmall: TextStyle(color: _ink, fontSize: 28, fontWeight: FontWeight.w900, height: 1.15, letterSpacing: -0.6),
+      headlineLarge: TextStyle(color: _ink, fontSize: 27, fontWeight: FontWeight.w900, height: 1.18),
+      headlineMedium: TextStyle(color: _ink, fontSize: 25, fontWeight: FontWeight.w900, height: 1.2),
+      headlineSmall: TextStyle(color: _ink, fontSize: 23, fontWeight: FontWeight.w900, height: 1.2, letterSpacing: -0.3),
+      titleLarge: TextStyle(color: _ink, fontSize: 21, fontWeight: FontWeight.w900, letterSpacing: -0.2),
+      titleMedium: TextStyle(color: _ink, fontSize: 18, fontWeight: FontWeight.w800),
+      titleSmall: TextStyle(color: _ink, fontSize: 16, fontWeight: FontWeight.w800),
+      bodyLarge: TextStyle(color: _ink, fontSize: 17, height: 1.5),
+      bodyMedium: TextStyle(color: _muted, fontSize: 16, height: 1.5),
+      bodySmall: TextStyle(color: _muted, fontSize: 14, height: 1.45),
+      labelLarge: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, letterSpacing: 0.1),
+      labelMedium: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+      labelSmall: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: surface,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 17, vertical: 17),
-      hintStyle: const TextStyle(color: Color(0xFFA0ACA5), fontSize: 13),
-      labelStyle: const TextStyle(color: _muted, fontWeight: FontWeight.w600),
-      prefixIconColor: const Color(0xFF82918A),
-      suffixIconColor: const Color(0xFF82918A),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 19, vertical: 20),
+      hintStyle: const TextStyle(color: Color(0xFF8994AA), fontSize: 16, fontWeight: FontWeight.w600),
+      labelStyle: const TextStyle(color: _muted, fontSize: 16, fontWeight: FontWeight.w700),
+      prefixIconColor: primary,
+      suffixIconColor: primary,
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(18),
-        borderSide: const BorderSide(color: _line, width: 1.2),
+        borderRadius: BorderRadius.circular(20),
+        borderSide: const BorderSide(color: _line, width: 1.5),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(18),
-        borderSide: const BorderSide(color: _line, width: 1.2),
+        borderRadius: BorderRadius.circular(20),
+        borderSide: const BorderSide(color: _line, width: 1.5),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(18),
-        borderSide: const BorderSide(color: forest, width: 1.7),
+        borderRadius: BorderRadius.circular(20),
+        borderSide: const BorderSide(color: primary, width: 2.2),
       ),
       errorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(18),
-        borderSide: const BorderSide(color: Color(0xFFB54747)),
+        borderRadius: BorderRadius.circular(20),
+        borderSide: const BorderSide(color: Color(0xFFE5484D), width: 1.5),
       ),
       focusedErrorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(18),
-        borderSide: const BorderSide(color: Color(0xFFB54747), width: 1.6),
+        borderRadius: BorderRadius.circular(20),
+        borderSide: const BorderSide(color: Color(0xFFE5484D), width: 2),
       ),
     ),
     cardTheme: CardThemeData(
       color: surface,
-      elevation: 0,
+      elevation: 1,
+      shadowColor: const Color(0x142855F5),
       margin: EdgeInsets.zero,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(25),
         side: const BorderSide(color: _line, width: 1),
       ),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: forest,
+        backgroundColor: primary,
         foregroundColor: Colors.white,
-        disabledBackgroundColor: const Color(0xFFDCE4DE),
-        disabledForegroundColor: const Color(0xFF8A9690),
-        minimumSize: const Size.fromHeight(54),
-        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 15),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        textStyle: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15),
+        disabledBackgroundColor: const Color(0xFFDCE4F2),
+        disabledForegroundColor: const Color(0xFF8994AA),
+        minimumSize: const Size.fromHeight(62),
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(21)),
+        textStyle: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        foregroundColor: forest,
-        side: const BorderSide(color: _line, width: 1.3),
-        minimumSize: const Size.fromHeight(50),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17)),
-        textStyle: const TextStyle(fontWeight: FontWeight.w800),
+        foregroundColor: primary,
+        side: const BorderSide(color: primary, width: 1.6),
+        minimumSize: const Size.fromHeight(58),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
-        foregroundColor: forest,
-        textStyle: const TextStyle(fontWeight: FontWeight.w800),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        foregroundColor: primary,
+        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
     ),
     navigationBarTheme: NavigationBarThemeData(
-      height: 72,
+      height: 82,
       backgroundColor: Colors.white,
       surfaceTintColor: Colors.transparent,
-      indicatorColor: const Color(0xFFEAF5D9),
+      indicatorColor: const Color(0xFFE5EBFF),
       elevation: 10,
       labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
-        fontSize: 11,
-        fontWeight: states.contains(WidgetState.selected) ? FontWeight.w900 : FontWeight.w600,
-        color: states.contains(WidgetState.selected) ? forest : _muted,
+        fontSize: 13,
+        fontWeight: states.contains(WidgetState.selected) ? FontWeight.w900 : FontWeight.w700,
+        color: states.contains(WidgetState.selected) ? primary : _muted,
       )),
       iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
-        size: 23,
-        color: states.contains(WidgetState.selected) ? forest : _muted,
+        size: 27,
+        color: states.contains(WidgetState.selected) ? primary : _muted,
       )),
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
       backgroundColor: _ink,
-      contentTextStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      contentTextStyle: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w800),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
     ),
     progressIndicatorTheme: const ProgressIndicatorThemeData(
-      color: forest,
+      color: primary,
       linearTrackColor: _line,
     ),
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith((states) =>
-        states.contains(WidgetState.selected) ? forest : const Color(0xFFCBD5CE)),
+        states.contains(WidgetState.selected) ? primary : const Color(0xFFCBD5E5)),
       trackColor: WidgetStateProperty.resolveWith((states) =>
-        states.contains(WidgetState.selected) ? const Color(0xFFC6F36B) : const Color(0xFFE7ECE8)),
+        states.contains(WidgetState.selected) ? const Color(0xFFDCE5FF) : const Color(0xFFE7ECF5)),
     ),
-    dividerTheme: const DividerThemeData(color: _line, thickness: 1),
+    dividerTheme: const DividerThemeData(color: _line, thickness: 1.2),
   );
 }
 
