@@ -86,10 +86,13 @@ class SparkBackend {
     );
     final createdAt = created.data()?['createdAt'];
     if (createdAt is! Timestamp) {
-      throw StateError('تعذر الحصول على وقت الخادم لإنشاء الدعوة. حاول مجدداً.');
+      throw StateError(
+        'تعذر الحصول على وقت الخادم لإنشاء الدعوة. حاول مجدداً.',
+      );
     }
     final serverOffsetMillis =
-        createdAt.millisecondsSinceEpoch - DateTime.now().millisecondsSinceEpoch;
+        createdAt.millisecondsSinceEpoch -
+            DateTime.now().millisecondsSinceEpoch;
     final expiresAt = Timestamp.fromMillisecondsSinceEpoch(
       createdAt.millisecondsSinceEpoch +
           const Duration(minutes: 15).inMilliseconds,
