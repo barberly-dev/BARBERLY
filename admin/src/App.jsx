@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'firebase/auth';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { onAuthStateChanged, sendEmailVerification, signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { collection, collectionGroup, doc, getDoc, getDocs, limit, query } from 'firebase/firestore';
 import { Activity, CalendarDays, ChevronLeft, ExternalLink, LayoutDashboard, LogOut, Menu, RefreshCw, Scissors, Search, ShieldCheck, Store, Users, X, AlertCircle } from 'lucide-react';
 import { auth, db, configured } from './firebase';
@@ -18,22 +18,45 @@ const label = (s) => ({open:'مفتوح',closed:'مغلق',break:'استراحة
 export default function App() {
  const [user,setUser]=useState(null),[allowed,setAllowed]=useState(false),[checking,setChecking]=useState(true);
  const [email,setEmail]=useState(''),[password,setPassword]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+ const [verificationRequired,setVerificationRequired]=useState(false),[resending,setResending]=useState(false),[resendMessage,setResendMessage]=useState('');
+ const resendInProgress=useRef(false);
  const [page,setPage]=useState('home'),[mobile,setMobile]=useState(false),[loading,setLoading]=useState(false);
  const [data,setData]=useState({profiles:[],shops:[],reservations:[]}),[synced,setSynced]=useState(null);
  useEffect(()=>{
   if(!auth){setChecking(false);return;}
   return onAuthStateChanged(auth,async u=>{
+   if(resendInProgress.current)return;
    setUser(u);setAllowed(false);
    if(!u){setChecking(false);return;}
    try{
     await u.reload();
-    if(!u.emailVerified){setError('يجب تأكيد البريد الإلكتروني أولاً.');await signOut(auth);}
-    else if((await getDoc(doc(db,'admins',u.uid))).data()?.role==='owner'){setAllowed(true);setError('');}
+    if(!u.emailVerified){setVerificationRequired(true);setError('يجب تأكيد البريد الإلكتروني أولاً.');await signOut(auth);}
+    else if((await getDoc(doc(db,'admins',u.uid))).data()?.role==='owner'){setVerificationRequired(false);setAllowed(true);setError('');}
     else{setError('هذا الحساب غير مخوّل لإدارة المنصة.');await signOut(auth);}
    }catch(e){setError('تعذر التحقق من الصلاحية: '+e.message);await signOut(auth);}
    finally{setChecking(false);}
   });
  },[]);
+ const resendVerification=async()=>{
+  if(!email.trim()||!password){setError('أدخل البريد الإلكتروني وكلمة المرور أولاً.');return;}
+  resendInProgress.current=true;setResending(true);setError('');setResendMessage('');
+  try{
+   const credential=await signInWithEmailAndPassword(auth,email.trim(),password);
+   await sendEmailVerification(credential.user);
+   await signOut(auth);
+   setVerificationRequired(true);setResendMessage('تم إرسال رسالة تأكيد جديدة. افحص البريد الوارد ومجلد Spam.');
+  }catch(e){
+   if(auth.currentUser){try{await signOut(auth);}catch{}}
+   const messages={
+    'auth/too-many-requests':'تم طلب رسائل كثيرة خلال وقت قصير. انتظر قليلاً ثم أعد المحاولة.',
+    'auth/invalid-credential':'البريد الإلكتروني أو كلمة المرور غير صحيحة.',
+    'auth/user-not-found':'لا يوجد حساب بهذا البريد الإلكتروني.',
+    'auth/invalid-email':'صيغة البريد الإلكتروني غير صحيحة.',
+    'auth/operation-not-allowed':'إرسال رسائل التحقق غير مفعّل في إعدادات Firebase Authentication.'
+   };
+   setError(messages[e.code]||'تعذر إرسال رسالة التأكيد: '+e.message);
+  }finally{resendInProgress.current=false;setResending(false);}
+ };
  const refresh=async()=>{
   if(!allowed)return;
   setLoading(true);setError('');
@@ -60,12 +83,14 @@ export default function App() {
  }),[data]);
  if(!configured)return <Setup/>;
  if(checking)return <div className="center">جارٍ التحقق من صلاحية الدخول…</div>;
- if(!user||!allowed)return <div className="login"><form onSubmit={async e=>{e.preventDefault();setBusy(true);setError('');try{await signInWithEmailAndPassword(auth,email.trim(),password);}catch(x){setError(x.code==='auth/invalid-credential'?'بيانات الدخول غير صحيحة.':x.message);}finally{setBusy(false);}}}>
+ if(!user||!allowed)return <div className="login"><form onSubmit={async e=>{e.preventDefault();setBusy(true);setError('');setResendMessage('');try{await signInWithEmailAndPassword(auth,email.trim(),password);}catch(x){setError(x.code==='auth/invalid-credential'?'بيانات الدخول غير صحيحة.':x.message);}finally{setBusy(false);}}}>
   <div className="logo"><Scissors size={25}/> BARBERLY</div><small>بوابة المالك</small><h1>مرحباً بعودتك</h1><p>سجّل الدخول إلى لوحة إدارة المنصة.</p>
   <label>البريد الإلكتروني<input type="email" value={email} onChange={e=>setEmail(e.target.value)} required autoComplete="username"/></label>
   <label>كلمة المرور<input type="password" value={password} onChange={e=>setPassword(e.target.value)} required autoComplete="current-password"/></label>
   {error&&<div className="error"><AlertCircle size={16}/>{error}</div>}
+  {resendMessage&&<div className="success-message">{resendMessage}</div>}
   <button className="primary" disabled={busy}>{busy?'جارٍ الدخول…':'تسجيل الدخول'}</button>
+  {verificationRequired&&<button type="button" className="resend-button" disabled={resending||busy} onClick={resendVerification}>{resending?'جارٍ إرسال الرسالة…':'إعادة إرسال رسالة تأكيد البريد'}</button>}
   <div className="secure"><ShieldCheck size={16}/> دخول محمي للحسابات المصرّح بها</div>
  </form></div>;
  const current=pages.find(x=>x[0]===page);
