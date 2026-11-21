@@ -5,7 +5,6 @@ on:
     branches: [main]
     paths:
       - 'apps/**'
-      - 'admin/**'
       - 'packages/**'
       - 'functions/**'
       - 'firebase/**'
@@ -15,7 +14,6 @@ on:
   pull_request:
     paths:
       - 'apps/**'
-      - 'admin/**'
       - 'packages/**'
       - 'functions/**'
       - 'firebase/**'
@@ -219,25 +217,6 @@ jobs:
             exit 1
           fi
           echo "Both APKs use the same release signing certificate: $CUSTOMER_CERT_SHA256"
-
-  admin:
-    name: Admin dashboard production build
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: admin
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: '22'
-      - name: Install dashboard dependencies
-        run: npm install --no-audit --no-fund
-      - name: Build dashboard
-        run: npm run build
-      - name: Verify production entry point
-        run: test -s dist/index.html
 
   functions:
     name: Backend and Firestore security tests
