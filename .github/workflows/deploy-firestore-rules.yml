@@ -1,0 +1,88 @@
+name: Deploy BARBERLY Firestore Rules (Validated)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: barberly-firestore-rules-production
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate backend and Firestore rules in emulators
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+
+      - name: Set up Java for Firebase emulators
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Verify deployment target and rules file
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const config = JSON.parse(fs.readFileSync('firebase.json', 'utf8'));
+          if (config.firestore?.rules !== 'firebase/firestore.rules') {
+            throw new Error('Unexpected Firestore rules path in firebase.json');
+          }
+          if (!fs.statSync('firebase/firestore.rules').isFile()) {
+            throw new Error('Firestore rules file is missing');
+          }
+          console.log('Firestore rules deployment target verified.');
+          NODE
+
+      - name: Install backend dependencies
+        working-directory: functions
+        run: npm install --no-audit --no-fund
+
+      - name: Build backend
+        working-directory: functions
+        run: npm run build
+
+      - name: Install Firebase CLI
+        run: npm install --global firebase-tools@15.36.0
+
+      - name: Run complete emulator test suite
+        run: firebase --config firebase.json emulators:exec --only auth,firestore,functions --project demo-barberly-rules "npm --prefix functions test"
+
+  deploy:
+    name: Deploy only Firestore security rules
+    runs-on: ubuntu-latest
+    needs: validate
+    environment: production
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+
+      - name: Authenticate with the existing BARBERLY deploy service account
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_BARBERLY_1F089 }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+
+      - name: Install Firebase CLI
+        run: npm install --global firebase-tools@15.36.0
+
+      - name: Confirm exact Firebase project
+        run: |
+          test "${{ vars.FIREBASE_PROJECT_ID || 'barberly-1f089' }}" = "barberly-1f089"
+
+      - name: Deploy Firestore rules only
+        run: firebase deploy --only firestore:rules --project barberly-1f089 --non-interactive
