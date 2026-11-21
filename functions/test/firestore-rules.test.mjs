@@ -224,18 +224,41 @@ test('private invitation can be redeemed once and then reserve/cancel atomically
 
   const token = 'private-random-invitation-token-0123456789';
   const inviteRef = doc(barber, `shops/${shopRef.id}/invitations/${token}`);
+  const customerProfile = doc(customer, 'profiles/customer-invite');
+  const customerMember = doc(customer, `shops/${shopRef.id}/members/customer-invite`);
+  const customerInviteRef = doc(customer, `shops/${shopRef.id}/invitations/${token}`);
+
+  // A client-supplied expiry is rejected; the document is created from server time.
+  await assertFails(setDoc(
+    doc(barber, `shops/${shopRef.id}/invitations/forged-expiry`),
+    {
+      shopId: shopRef.id,
+      shopName: 'Invite Shop',
+      createdBy: 'barber-invite',
+      createdAt: serverTimestamp(),
+      expiresAt: Timestamp.fromMillis(Date.now() + 60 * 60 * 1000),
+      used: false,
+    },
+  ));
   await assertSucceeds(setDoc(inviteRef, {
     shopId: shopRef.id,
     shopName: 'Invite Shop',
     createdBy: 'barber-invite',
     createdAt: serverTimestamp(),
-    expiresAt: Timestamp.fromMillis(Date.now() + 10 * 60 * 1000),
     used: false,
   }));
-
-  const customerProfile = doc(customer, 'profiles/customer-invite');
-  const customerMember = doc(customer, `shops/${shopRef.id}/members/customer-invite`);
-  const customerInviteRef = doc(customer, `shops/${shopRef.id}/invitations/${token}`);
+  const createdInvitation = await getDoc(inviteRef);
+  const createdAt = createdInvitation.data()?.createdAt;
+  assert.ok(createdAt instanceof Timestamp);
+  await assertFails(getDoc(customerInviteRef));
+  const expiresAt = Timestamp.fromMillis(
+    createdAt.toMillis() + 15 * 60 * 1000,
+  );
+  await assertSucceeds(updateDoc(inviteRef, { expiresAt }));
+  await assertFails(updateDoc(inviteRef, {
+    expiresAt: Timestamp.fromMillis(expiresAt.toMillis() + 60 * 1000),
+  }));
+  await assertSucceeds(getDoc(customerInviteRef));
   await assertSucceeds(runTransaction(customer, async (tx) => {
     const profileSnap = await tx.get(customerProfile);
     const inviteSnap = await tx.get(customerInviteRef);
