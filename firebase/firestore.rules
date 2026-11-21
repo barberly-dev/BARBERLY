@@ -7,7 +7,9 @@ service cloud.firestore {
 
     // Only project-owner-provisioned records grant platform administration.
     function isAdmin() {
-      return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+      return signedIn()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'owner';
     }
 
     function self(uid) {
