@@ -90,7 +90,7 @@ export default function App() {
   {error&&<div className="error"><AlertCircle size={16}/>{error}</div>}
   {resendMessage&&<div className="success-message">{resendMessage}</div>}
   <button className="primary" disabled={busy}>{busy?'جارٍ الدخول…':'تسجيل الدخول'}</button>
-  {verificationRequired&&<button type="button" className="resend-button" disabled={resending||busy} onClick={resendVerification}>{resending?'جارٍ إرسال الرسالة…':'إعادة إرسال رسالة تأكيد البريد'}</button>}
+  <button type="button" className="resend-button" disabled={resending||busy} onClick={resendVerification}>{resending?'جارٍ إرسال الرسالة…':'إرسال / إعادة إرسال رسالة تأكيد البريد'}</button>
   <div className="secure"><ShieldCheck size={16}/> دخول محمي للحسابات المصرّح بها</div>
  </form></div>;
  const current=pages.find(x=>x[0]===page);
