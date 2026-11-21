@@ -338,5 +338,11 @@ service cloud.firestore {
       allow list, create, update, delete: if false;
     }
 
+    // The read-only owner dashboard uses collectionGroup("reservations").
+    // Keep this collection-group grant limited to reservation documents only.
+    match /{path=**}/reservations/{reservationId} {
+      allow get, list: if isAdmin();
+    }
+
   }
 }

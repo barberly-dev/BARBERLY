@@ -61,14 +61,17 @@ test('admin record with a non-owner role does not grant platform access', async 
   await env.withSecurityRulesDisabled(async (ctx) => {
     await setDoc(doc(ctx.firestore(), 'admins/limited'), { role: 'staff' });
   });
-  await assertFails(getDocs(collection(signed('limited'), 'profiles')));
+  const db = signed('limited');
+  await assertFails(getDocs(collection(db, 'profiles')));
+  await assertFails(getDocs(collectionGroup(db, 'reservations')));
 });
 
 test('ordinary users cannot read platform-wide data', async () => {
-  const db = signed('customer');
+  const db = signed('outsider');
   await assertFails(getDocs(collection(db, 'profiles')));
   await assertFails(getDocs(collection(db, 'shops')));
   await assertFails(getDoc(doc(db, 'shops/shop-a')));
+  await assertFails(getDocs(collectionGroup(db, 'reservations')));
 });
 
 test('admin access remains read-only and cannot be self-granted', async () => {
