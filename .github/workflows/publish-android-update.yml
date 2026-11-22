@@ -249,6 +249,42 @@ jobs:
           echo "barber=$(sha256sum "$BARBER_APK" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           echo "customer=$(sha256sum "$CUSTOMER_APK" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
+      - name: Verify update signing key matches the currently installed release
+        env:
+          GH_TOKEN: ${{ secrets.BARBERLY_UPDATES_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p previous-release
+          gh release download V1.1.4 --repo boufatis-school-pass/BARBERLY-Updates \
+            --pattern "barberly-barber.apk" --pattern "barberly-customer.apk" \
+            --dir previous-release
+          SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner -print | sort -V | tail -n 1)"
+          AAPT="$(find "$SDK_ROOT/build-tools" -type f -name aapt -print | sort -V | tail -n 1)"
+          test -n "$APKSIGNER" && test -n "$AAPT"
+          for APP in barber customer; do
+            if [[ "$APP" == "barber" ]]; then
+              OLD_APK=previous-release/barberly-barber.apk
+              NEW_APK=release-output/barberly-barber.apk
+              PACKAGE=com.barberly.barberly_barber
+            else
+              OLD_APK=previous-release/barberly-customer.apk
+              NEW_APK=release-output/barberly-customer.apk
+              PACKAGE=com.barberly.barberly_customer
+            fi
+            test -s "$OLD_APK" && test -s "$NEW_APK"
+            "$AAPT" dump badging "$OLD_APK" | grep -F "package: name='$PACKAGE'"
+            OLD_CERT="$("$APKSIGNER" verify --print-certs "$OLD_APK" | sed -n 's/.*SHA-256 digest: //p' | head -n1 | tr -d ': ' | tr '[:lower:]' '[:upper:]')"
+            NEW_CERT="$("$APKSIGNER" verify --print-certs "$NEW_APK" | sed -n 's/.*SHA-256 digest: //p' | head -n1 | tr -d ': ' | tr '[:lower:]' '[:upper:]')"
+            test -n "$OLD_CERT" && test -n "$NEW_CERT"
+            if [[ "$OLD_CERT" != "$NEW_CERT" ]]; then
+              echo "::error::The $APP 2.0.0 APK is not signed with the certificate used by the published 1.1.4 app. Android would reject an in-place update."
+              exit 1
+            fi
+            echo "$APP update certificate matches the currently published 1.1.4 APK."
+          done
+
       - name: Checkout public update channel
         uses: actions/checkout@v5
         with:
