@@ -13,9 +13,11 @@ package ID, compares the version/build number, downloads the APK, and verifies i
 before opening Android's package installer. A malformed manifest, wrong package ID,
 non-HTTPS download link, oversized APK, or checksum mismatch stops installation.
 
-The 1.1.3 release is being prepared. Keep each public manifest disabled until its matching
-APK has been uploaded, its direct download URL has been tested, and its SHA-256 has been
-calculated from that exact binary. Disabled manifests must not advertise a download or a fake checksum.
+The latest published release is `1.1.4` (build `8`). BARBERLY `2.0.0` is the next release candidate
+(build `9`). Do not change either public manifest until both exact release APKs have been built,
+signed with the existing production certificate, uploaded, downloaded again for verification,
+and their SHA-256 checksums have been calculated from those exact binaries. Never publish a
+placeholder URL or a fabricated checksum.
 
 ## Manifest schema
 
@@ -50,7 +52,7 @@ until this transition has been tested on a device.
 
 ## Publishing a release
 
-1. Increase the version and Android build number in both app pubspec files (1.1.3 uses build 6).
+1. Set the same semantic version and a strictly higher Android build number in both app pubspec files (`2.0.0` uses build `9` after `1.1.4+8`).
 2. Build the universal release APK for each application.
 3. Upload each APK to a stable public HTTPS host that provides direct binary downloads.
 4. Calculate SHA-256 from the exact uploaded APK and verify the direct URL downloads that
@@ -60,12 +62,12 @@ until this transition has been tested on a device.
 
 The source repository is private. Its workflow artifacts are temporary and private; do not
 put those artifact URLs into a public manifest. The workflow
-`.github/workflows/publish-android-update.yml` is **manual-dispatch only**; ordinary commits
-and app version changes never publish a release. When deliberately dispatched, it builds and
-signs both APKs, verifies their shared signing certificate, creates a GitHub Release/tag in
-BARBERLY-Updates, computes SHA-256 from the exact binaries, verifies public downloads, and
-commits both enabled manifests there. This workflow is separate from normal CI and must not
-be dispatched without explicit release approval. Configure the `BARBERLY_UPDATES_TOKEN`
+`.github/workflows/publish-android-update.yml` supports manual dispatch and a narrowly
+allowlisted push to `release/2.0.0-integrated`; ordinary pushes to `main` never publish. It
+runs the Flutter checks, app tests, backend/security tests, APK builds and signature checks
+before publishing. Only after both APKs pass package-ID and shared-certificate validation
+does it create the versioned GitHub Release/tag in BARBERLY-Updates, calculate SHA-256 from
+the exact binaries, verify public downloads, and commit both enabled manifests there. Configure the `BARBERLY_UPDATES_TOKEN`
 repository secret in BARBERLY with a fine-grained token limited to BARBERLY-Updates and
 Contents read/write permission. The existing four Android signing secrets and Firebase
 Actions variables are also required. A failed build or signature check stops publication
