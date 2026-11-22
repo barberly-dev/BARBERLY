@@ -5,6 +5,14 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 
+/// Decrements the active queue count without hiding inconsistent queue state.
+int decrementActiveQueueCount(int currentCount) {
+  if (currentCount <= 0) {
+    throw StateError('عداد الطابور غير متوافق مع الدور النشط. حدّث الطابور ثم أعد المحاولة.');
+  }
+  return currentCount - 1;
+}
+
 /// Spark-compatible client operations. Every write is guarded by Firestore
 /// security rules and grouped into transactions where queue state changes.
 class SparkBackend {
@@ -374,14 +382,15 @@ class SparkBackend {
           'completedAt': FieldValue.serverTimestamp(),
       });
       if (terminal) {
-        if (activeRef != null &&
-            active?.exists == true &&
-            active?.data()?['reservationId'] == reservationId) {
+        if (activeRef != null && active?.exists == true) {
+          if (active?.data()?['reservationId'] != reservationId) {
+            throw StateError('مرجع الحجز النشط لا يطابق الدور الحالي.');
+          }
           tx.delete(activeRef);
         }
         final count = (meta?.data()?['activeCount'] as num?)?.toInt() ?? 0;
         tx.update(metaRef, {
-          'activeCount': max(0, count - 1),
+          'activeCount': decrementActiveQueueCount(count),
           'lastTransitionReservationId': reservationId,
           'updatedAt': FieldValue.serverTimestamp(),
         });
