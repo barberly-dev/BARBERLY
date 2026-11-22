@@ -60,14 +60,16 @@ until this transition has been tested on a device.
 
 The source repository is private. Its workflow artifacts are temporary and private; do not
 put those artifact URLs into a public manifest. The workflow
-`.github/workflows/publish-android-update.yml` builds and signs both APKs, verifies their
-shared signing certificate, creates the public release in BARBERLY-Updates, computes SHA-256
-from the exact binaries, verifies public downloads, and commits both enabled manifests.
-It runs manually on demand and automatically when either app pubspec version is changed on
-main. Configure the `BARBERLY_UPDATES_TOKEN` repository secret in BARBERLY with a
-fine-grained token limited to BARBERLY-Updates and Contents read/write permission. The
-existing four Android signing secrets and Firebase Actions variables are also required.
-A failed build or signature check stops publication before the public manifests are changed.
+`.github/workflows/publish-android-update.yml` is **manual-dispatch only**; ordinary commits
+and app version changes never publish a release. When deliberately dispatched, it builds and
+signs both APKs, verifies their shared signing certificate, creates a GitHub Release/tag in
+BARBERLY-Updates, computes SHA-256 from the exact binaries, verifies public downloads, and
+commits both enabled manifests there. This workflow is separate from normal CI and must not
+be dispatched without explicit release approval. Configure the `BARBERLY_UPDATES_TOKEN`
+repository secret in BARBERLY with a fine-grained token limited to BARBERLY-Updates and
+Contents read/write permission. The existing four Android signing secrets and Firebase
+Actions variables are also required. A failed build or signature check stops publication
+before the public manifests are changed.
 
 ## Firestore
 
