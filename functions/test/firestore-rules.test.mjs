@@ -594,3 +594,51 @@ test('verified users can read BARBERLY update metadata but cannot publish it', a
   const anonymous = testEnv.unauthenticatedContext().firestore();
   await assertFails(getDoc(doc(anonymous, 'appUpdates/barber')));
 });
+
+test('terminal queue transitions cannot decrement an already empty queue', async () => {
+  const staff = signedIn('zero-count-barber');
+  const shopId = 'zero-count-shop';
+  const reservationId = 'zero-count-walk-in';
+  const reservationRef = doc(staff, `shops/${shopId}/reservations/${reservationId}`);
+  const queueRef = doc(staff, `shops/${shopId}/meta/queue`);
+
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const admin = context.firestore();
+    await setDoc(doc(admin, `shops/${shopId}`), {
+      ownerId: 'zero-count-barber',
+      name: 'Zero Count Shop',
+      status: 'open',
+      queueCapacity: 25,
+    });
+    await setDoc(doc(admin, `shops/${shopId}/members/zero-count-barber`), {
+      uid: 'zero-count-barber',
+      role: 'owner',
+    });
+    await setDoc(doc(admin, `shops/${shopId}/reservations/${reservationId}`), {
+      shopId,
+      customerId: null,
+      status: 'waiting',
+      queueNumber: 1,
+    });
+    await setDoc(doc(admin, `shops/${shopId}/meta/queue`), {
+      sequence: 1,
+      activeCount: 0,
+    });
+  });
+
+  await assertFails(runTransaction(staff, async (tx) => {
+    const reservation = await tx.get(reservationRef);
+    const queue = await tx.get(queueRef);
+    if (!reservation.exists() || !queue.exists()) throw new Error('missing queue state');
+    tx.update(reservationRef, {
+      status: 'skipped',
+      updatedBy: 'zero-count-barber',
+      updatedAt: serverTimestamp(),
+    });
+    tx.update(queueRef, {
+      activeCount: -1,
+      lastTransitionReservationId: reservationId,
+      updatedAt: serverTimestamp(),
+    });
+  }));
+});
