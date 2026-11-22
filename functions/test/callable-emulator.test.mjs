@@ -203,6 +203,17 @@ test('callable backend supports the complete private-invitation and queue lifecy
       customer.idToken,
       'FAILED_PRECONDITION',
     );
+    // A corrupt zero queue count must not be silently clamped while completing a live reservation.
+    await queueMetaRef.update({ activeCount: 0 });
+    await expectFunctionError(
+      'transitionReservation',
+      { shopId: shop.shopId, reservationId: reservation.reservationId, status: 'completed' },
+      barber.idToken,
+      'FAILED_PRECONDITION',
+    );
+    assert.equal((await reservationRef.get()).data()?.status, 'serving');
+    await queueMetaRef.update({ activeCount: 1 });
+
     await callFunction(
       'transitionReservation',
       { shopId: shop.shopId, reservationId: reservation.reservationId, status: 'completed' },
