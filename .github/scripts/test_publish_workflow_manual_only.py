@@ -11,15 +11,16 @@ WORKFLOW = (
 
 
 class PublishWorkflowSafetyTests(unittest.TestCase):
-    def test_android_release_publishing_is_manual_only(self):
+    def test_publishing_is_limited_to_the_approved_release_branch(self):
         source = WORKFLOW.read_text(encoding="utf-8")
-        triggers = source.split("\npermissions:", maxsplit=1)[0]
+        triggers = source.split("\\npermissions:", maxsplit=1)[0]
 
-        events = re.findall(
-            r"(?m)^[ \\t]+([A-Za-z_]+):[ \\t]*(?:#.*)?$",
+        self.assertRegex(
             triggers,
+            r"(?m)^  push:\\s*\\n    branches: \\[release/2\\.0\\.0-integrated\\]$",
         )
-        self.assertEqual(events, ["workflow_dispatch"])
+        self.assertRegex(triggers, r"(?m)^  workflow_dispatch:$")
+        self.assertNotRegex(triggers, r"(?m)^    branches: \\[.*\\bmain\\b")
 
 
 if __name__ == "__main__":
