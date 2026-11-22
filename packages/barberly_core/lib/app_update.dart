@@ -407,10 +407,10 @@ class _BarberlyUpdateCardState extends State<BarberlyUpdateCard> {
           gradient: const LinearGradient(
             begin: Alignment.topRight,
             end: Alignment.bottomLeft,
-            colors: [Color(0xFFFFFCF5), Colors.white],
+            colors: [Color(0xFFF4F7FF), Colors.white],
           ),
           border: Border.all(
-              color: const Color(0xFFD7B36A).withValues(alpha: 0.55)),
+              color: const Color(0xFFDCE4F2).withValues(alpha: 0.55)),
           borderRadius: BorderRadius.circular(20),
         ),
         padding: const EdgeInsets.all(18),
@@ -422,11 +422,11 @@ class _BarberlyUpdateCardState extends State<BarberlyUpdateCard> {
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF3E7CE),
+                  color: const Color(0xFFE5EBFF),
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: const Icon(Icons.system_update_alt_rounded,
-                    color: Color(0xFF805D22)),
+                    color: Color(0xFF2855F5)),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -436,14 +436,14 @@ class _BarberlyUpdateCardState extends State<BarberlyUpdateCard> {
                     const Text(
                       'تحديثات BARBERLY',
                       style: TextStyle(
-                          color: Color(0xFF171717),
+                          color: Color(0xFF172033),
                           fontWeight: FontWeight.w900,
                           fontSize: 16),
                     ),
                     Text(
                       appLabel,
                       style: const TextStyle(
-                          color: Color(0xFF77736B), fontSize: 11),
+                          color: Color(0xFF65718A), fontSize: 11),
                     ),
                   ],
                 ),
@@ -453,13 +453,13 @@ class _BarberlyUpdateCardState extends State<BarberlyUpdateCard> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFE7F5EB),
+                    color: const Color(0xFFE7F8F1),
                     borderRadius: BorderRadius.circular(30),
                   ),
                   child: Text(
                     mandatory ? 'مهم' : 'جديد',
                     style: const TextStyle(
-                        color: Color(0xFF246B3B),
+                        color: Color(0xFF087D55),
                         fontSize: 10,
                         fontWeight: FontWeight.w800),
                   ),
@@ -470,13 +470,13 @@ class _BarberlyUpdateCardState extends State<BarberlyUpdateCard> {
               Text(
                 'الإصدار ${update.version}  •  بناء ${update.buildNumber}',
                 style: const TextStyle(
-                    color: Color(0xFF171717), fontWeight: FontWeight.w800),
+                    color: Color(0xFF172033), fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 6),
               Text(
                 update.releaseNotes,
                 style: const TextStyle(
-                    color: Color(0xFF77736B), fontSize: 12, height: 1.5),
+                    color: Color(0xFF65718A), fontSize: 12, height: 1.5),
               ),
               const SizedBox(height: 12),
             ] else
@@ -485,7 +485,7 @@ class _BarberlyUpdateCardState extends State<BarberlyUpdateCard> {
                     ? 'تحقق من أحدث نسخة واحصل على التحسينات أولاً بأول.'
                     : 'الإصدار المثبت: ${_check!.currentVersion} (${_check!.currentBuildNumber})',
                 style: const TextStyle(
-                    color: Color(0xFF77736B), fontSize: 12, height: 1.5),
+                    color: Color(0xFF65718A), fontSize: 12, height: 1.5),
               ),
             if (_installing) ...[
               LinearProgressIndicator(value: _progress),
@@ -495,7 +495,7 @@ class _BarberlyUpdateCardState extends State<BarberlyUpdateCard> {
                     ? 'جاري التحميل...'
                     : 'تم تنزيل ${(_progress! * 100).round()}%',
                 style: const TextStyle(
-                    color: Color(0xFF77736B), fontSize: 11),
+                    color: Color(0xFF65718A), fontSize: 11),
               ),
               const SizedBox(height: 10),
             ],
@@ -507,7 +507,7 @@ class _BarberlyUpdateCardState extends State<BarberlyUpdateCard> {
                   style: TextStyle(
                     color: _messageIsError
                         ? const Color(0xFFB42318)
-                        : const Color(0xFF6B5A3A),
+                        : const Color(0xFF2855F5),
                     fontSize: 11,
                     height: 1.4,
                   ),
@@ -542,7 +542,7 @@ class _BarberlyUpdateCardState extends State<BarberlyUpdateCard> {
                               : 'التحقق من التحديثات',
                 ),
                 style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF171717),
+                  backgroundColor: const Color(0xFF172033),
                   foregroundColor: Colors.white,
                   minimumSize: const Size.fromHeight(48),
                 ),
@@ -552,7 +552,7 @@ class _BarberlyUpdateCardState extends State<BarberlyUpdateCard> {
             const Text(
               'سيطلب Android تأكيد التثبيت لحماية جهازك. لا تتم أي عملية تثبيت صامتة.',
               style: TextStyle(
-                  color: Color(0xFF8A857C), fontSize: 10, height: 1.4),
+                  color: Color(0xFF65718A), fontSize: 10, height: 1.4),
             ),
           ],
         ),
