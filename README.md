@@ -2,6 +2,10 @@
 
 Arabic-first queue and appointment management for barbershops.
 
+## Version 2.0.0
+
+Both Android applications move together to version `2.0.0` (build `9`). The redesigned shared interface uses a vivid blue/orange palette, larger readable Arabic RTL controls, clearly outlined rounded fields, and lightweight local Flutter-drawn haircut inspiration cards. No remote photos or background downloads are required. Existing Firebase accounts, private QR invitations, reservations, live queue and shop controls are retained.
+
 ## Applications
 
 - Customer Android app: email/password sign-in with verified email, private QR invitation, reservation creation, live reservation status and cancellation.
