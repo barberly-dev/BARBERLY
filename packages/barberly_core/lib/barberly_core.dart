@@ -345,11 +345,11 @@ class _BrandMark extends StatelessWidget {
           gradient: const LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Color(0xFF214F43), Color(0xFF102A25)],
+            colors: [Color(0xFF2855F5), Color(0xFF172033)],
           ),
           borderRadius: BorderRadius.circular(28),
           boxShadow: const [
-            BoxShadow(color: Color(0x26214F43), blurRadius: 28, offset: Offset(0, 13)),
+            BoxShadow(color: Color(0x262855F5), blurRadius: 28, offset: Offset(0, 13)),
           ],
         ),
         child: const Stack(
@@ -403,10 +403,10 @@ class _InfoCard extends StatelessWidget {
           width: 48,
           height: 48,
           decoration: BoxDecoration(
-            color: const Color(0xFFEEF5E9),
+            color: const Color(0xFFE5EBFF),
             borderRadius: BorderRadius.circular(16),
           ),
-          child: Icon(icon, color: const Color(0xFF285A4B), size: 24),
+          child: Icon(icon, color: const Color(0xFF2855F5), size: 24),
         ),
         const SizedBox(width: 14),
         Expanded(
@@ -2725,10 +2725,10 @@ class _WelcomeCard extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topRight,
           end: Alignment.bottomLeft,
-          colors: [Color(0xFF172033), Color(0xFF102A25), Color(0xFF0D201D)],
+          colors: [Color(0xFF2855F5), Color(0xFF172033), Color(0xFF101827)],
         ),
         boxShadow: [
-          BoxShadow(color: Color(0x1F173D35), blurRadius: 24, offset: Offset(0, 12)),
+          BoxShadow(color: Color(0x1F2855F5), blurRadius: 24, offset: Offset(0, 12)),
         ],
       ),
       child: Stack(
