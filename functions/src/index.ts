@@ -285,8 +285,21 @@ export const transitionReservation = onCall({ region: REGION }, async (request) 
 
     if (terminal) {
       if (activeRef && active?.exists && active.data()?.reservationId === reservationId) transaction.delete(activeRef);
-      const activeCount = Math.max(0, Number(meta.data()?.activeCount ?? 0) - 1);
-      transaction.set(metaRef, { activeCount, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+      const currentActiveCount = Number(meta.data()?.activeCount ?? 0);
+      if (!Number.isSafeInteger(currentActiveCount) || currentActiveCount <= 0) {
+        throw new HttpsError('failed-precondition', 'عداد الطابور غير متوافق مع الحجز النشط.');
+      }
+      if (activeRef && active?.exists) {
+        if (active.data()?.reservationId !== reservationId) {
+          throw new HttpsError('failed-precondition', 'مرجع الحجز النشط لا يطابق الدور الحالي.');
+        }
+        transaction.delete(activeRef);
+      }
+      transaction.set(
+        metaRef,
+        { activeCount: currentActiveCount - 1, updatedAt: FieldValue.serverTimestamp() },
+        { merge: true },
+      );
     }
   });
   return { success: true, status: nextStatus };
