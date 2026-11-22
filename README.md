@@ -25,7 +25,7 @@ Follow docs/FIREBASE_SETUP.md. The Android APK workflow requires repository vari
 
 ## Build
 
-GitHub Actions checks Dart formatting without modifying source, runs Flutter analysis and tests plus Cloud Functions emulator/security tests, then creates ABI-split optimized Release APKs for both applications. Firebase deployment is not part of CI. Each APK artifact contains arm64-v8a, armeabi-v7a and x86_64 variants.
+GitHub Actions validates Dart formatter parsing without modifying source, runs Flutter analysis and tests plus Cloud Functions emulator/security tests, then creates one optimized universal Release APK for each application. Firebase deployment is not part of CI. Each APK artifact is a single APK that supports the Android ABIs included by the Flutter build.
 
 ## In-app Android updates
 
