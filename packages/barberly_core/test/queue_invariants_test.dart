@@ -9,8 +9,14 @@ void main() {
     });
 
     test('rejects zero and negative queue counts', () {
-      expect(() => decrementActiveQueueCount(0), throwsStateError);
-      expect(() => decrementActiveQueueCount(-1), throwsStateError);
+      expect(
+        () => decrementActiveQueueCount(0),
+        throwsA(isA<StateError>()),
+      );
+      expect(
+        () => decrementActiveQueueCount(-1),
+        throwsA(isA<StateError>()),
+      );
     });
   });
 }
