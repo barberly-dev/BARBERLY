@@ -8,6 +8,7 @@ import {
 } from '@firebase/rules-unit-testing';
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -412,13 +413,15 @@ test('terminal transitions reject missing or mismatched active reservation point
 
   await testEnv.withSecurityRulesDisabled(async (context) => {
     const admin = context.firestore();
-    await updateDoc(reservationRef, { status: 'serving' });
-    await setDoc(queueRef, {
+    await updateDoc(doc(admin, 'shops/shop-a/reservations/res-customer-1'), {
+      status: 'serving',
+    });
+    await setDoc(doc(admin, 'shops/shop-a/meta/queue'), {
       sequence: 1,
       activeCount: 1,
       lastReservationId: 'res-customer-1',
     });
-    await deleteDoc(activeRef);
+    await deleteDoc(doc(admin, 'activeReservations/customer-1'));
   });
 
   await assertFails(runTransaction(staff, async (tx) => {
@@ -468,7 +471,7 @@ test('terminal transitions reject missing or mismatched active reservation point
   }));
 
   await testEnv.withSecurityRulesDisabled(async (context) => {
-    await setDoc(activeRef, {
+    await setDoc(doc(context.firestore(), 'activeReservations/customer-1'), {
       shopId: 'shop-a',
       reservationId: 'res-customer-1',
       customerId: 'customer-1',
