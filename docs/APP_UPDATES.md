@@ -62,12 +62,14 @@ until this transition has been tested on a device.
 
 The source repository is private. Its workflow artifacts are temporary and private; do not
 put those artifact URLs into a public manifest. The workflow
-`.github/workflows/publish-android-update.yml` supports manual dispatch and a narrowly
-allowlisted push to `release/2.0.0-integrated`; ordinary pushes to `main` never publish. It
-runs the Flutter checks, app tests, backend/security tests, APK builds and signature checks
-before publishing. Only after both APKs pass package-ID and shared-certificate validation
-does it create the versioned GitHub Release/tag in BARBERLY-Updates, calculate SHA-256 from
-the exact binaries, verify public downloads, and commit both enabled manifests there. Configure the `BARBERLY_UPDATES_TOKEN`
+`.github/workflows/publish-android-update.yml` is triggered only by manual dispatch; pushes
+to any branch do not start a release build or publish anything. A manual run performs the
+Flutter checks, app tests, backend/security tests, APK builds and signature checks. The
+`publish_release` input defaults to `false`, so the publish job is skipped unless the operator
+explicitly sets it to `true` when dispatching. Only after both APKs pass package-ID and
+shared-certificate validation does that opted-in job create the versioned GitHub Release/tag
+in BARBERLY-Updates, calculate SHA-256 from the exact binaries, verify public downloads, and
+commit both enabled manifests there. Configure the `BARBERLY_UPDATES_TOKEN`
 repository secret in BARBERLY with a fine-grained token limited to BARBERLY-Updates and
 Contents read/write permission. The existing four Android signing secrets and Firebase
 Actions variables are also required. A failed build or signature check stops publication
