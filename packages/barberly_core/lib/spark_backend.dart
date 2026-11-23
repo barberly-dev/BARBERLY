@@ -13,6 +13,23 @@ int decrementActiveQueueCount(int currentCount) {
   return currentCount - 1;
 }
 
+void requireMatchingActiveReservation({
+  required bool exists,
+  required Object? activeShopId,
+  required Object? activeReservationId,
+  required Object? activeCustomerId,
+  required String shopId,
+  required String reservationId,
+  required String customerId,
+}) {
+  if (!exists ||
+      activeShopId != shopId ||
+      activeReservationId != reservationId ||
+      activeCustomerId != customerId) {
+    throw StateError('مرجع الحجز النشط مفقود أو لا يطابق الدور الحالي.');
+  }
+}
+
 /// Spark-compatible client operations. Every write is guarded by Firestore
 /// security rules and grouped into transactions where queue state changes.
 class SparkBackend {
@@ -356,7 +373,12 @@ class SparkBackend {
       final terminal =
           ['completed', 'cancelled', 'skipped'].contains(nextStatus);
       final meta = terminal ? await tx.get(metaRef) : null;
-      final customerId = data['customerId'] as String?;
+      final rawCustomerId = data['customerId'];
+      if (rawCustomerId != null &&
+          (rawCustomerId is! String || rawCustomerId.isEmpty)) {
+        throw StateError('مرجع الزبون في الحجز غير صالح.');
+      }
+      final customerId = rawCustomerId as String?;
       final activeRef = customerId == null
           ? null
           : _db.collection('activeReservations').doc(customerId);
@@ -382,10 +404,16 @@ class SparkBackend {
           'completedAt': FieldValue.serverTimestamp(),
       });
       if (terminal) {
-        if (activeRef != null && active?.exists == true) {
-          if (active?.data()?['reservationId'] != reservationId) {
-            throw StateError('مرجع الحجز النشط لا يطابق الدور الحالي.');
-          }
+        if (activeRef != null) {
+          requireMatchingActiveReservation(
+            exists: active?.exists == true,
+            activeShopId: active?.data()?['shopId'],
+            activeReservationId: active?.data()?['reservationId'],
+            activeCustomerId: active?.data()?['customerId'],
+            shopId: shopId,
+            reservationId: reservationId,
+            customerId: customerId!,
+          );
           tx.delete(activeRef);
         }
         final count = (meta?.data()?['activeCount'] as num?)?.toInt() ?? 0;

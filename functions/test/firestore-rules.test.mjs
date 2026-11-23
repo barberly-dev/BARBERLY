@@ -404,6 +404,100 @@ test('staff must delete the matching active reservation when completing a custom
 });
 
 
+test('terminal transitions reject missing or mismatched active reservation pointers', async () => {
+  const staff = signedIn('barber-1');
+  const reservationRef = doc(staff, 'shops/shop-a/reservations/res-customer-1');
+  const activeRef = doc(staff, 'activeReservations/customer-1');
+  const queueRef = doc(staff, 'shops/shop-a/meta/queue');
+
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const admin = context.firestore();
+    await updateDoc(reservationRef, { status: 'serving' });
+    await setDoc(queueRef, {
+      sequence: 1,
+      activeCount: 1,
+      lastReservationId: 'res-customer-1',
+    });
+    await deleteDoc(activeRef);
+  });
+
+  await assertFails(runTransaction(staff, async (tx) => {
+    const reservation = await tx.get(reservationRef);
+    const queue = await tx.get(queueRef);
+    if (!reservation.exists() || !queue.exists()) throw new Error('missing queue state');
+    tx.update(reservationRef, {
+      status: 'completed',
+      updatedBy: 'barber-1',
+      updatedAt: serverTimestamp(),
+      completedAt: serverTimestamp(),
+    });
+    tx.update(queueRef, {
+      activeCount: 0,
+      lastTransitionReservationId: 'res-customer-1',
+      updatedAt: serverTimestamp(),
+    });
+  }));
+
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), 'activeReservations/customer-1'), {
+      shopId: 'shop-a',
+      reservationId: 'different-reservation',
+      customerId: 'customer-1',
+    });
+  });
+
+  await assertFails(runTransaction(staff, async (tx) => {
+    const reservation = await tx.get(reservationRef);
+    const active = await tx.get(activeRef);
+    const queue = await tx.get(queueRef);
+    if (!reservation.exists() || !active.exists() || !queue.exists()) {
+      throw new Error('missing queue state');
+    }
+    tx.update(reservationRef, {
+      status: 'completed',
+      updatedBy: 'barber-1',
+      updatedAt: serverTimestamp(),
+      completedAt: serverTimestamp(),
+    });
+    tx.delete(activeRef);
+    tx.update(queueRef, {
+      activeCount: 0,
+      lastTransitionReservationId: 'res-customer-1',
+      updatedAt: serverTimestamp(),
+    });
+  }));
+
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(activeRef, {
+      shopId: 'shop-a',
+      reservationId: 'res-customer-1',
+      customerId: 'customer-1',
+    });
+  });
+
+  await assertSucceeds(runTransaction(staff, async (tx) => {
+    const reservation = await tx.get(reservationRef);
+    const active = await tx.get(activeRef);
+    const queue = await tx.get(queueRef);
+    if (!reservation.exists() || !active.exists() || !queue.exists()) {
+      throw new Error('missing matching active reservation state');
+    }
+    tx.update(reservationRef, {
+      status: 'completed',
+      updatedBy: 'barber-1',
+      updatedAt: serverTimestamp(),
+      completedAt: serverTimestamp(),
+    });
+    tx.delete(activeRef);
+    tx.update(queueRef, {
+      activeCount: 0,
+      lastTransitionReservationId: 'res-customer-1',
+      updatedAt: serverTimestamp(),
+    });
+  }));
+});
+
+
 test('customers cannot exceed the configured queue capacity through direct Firestore writes', async () => {
   const customerId = 'capacity-customer-2';
   const shopId = 'capacity-shop';

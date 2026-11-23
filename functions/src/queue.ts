@@ -25,3 +25,13 @@ export function isTerminalReservationStatus(status: string): status is TerminalR
 export function isInvitationExpired(expiresAtMillis: number, nowMillis = Date.now()): boolean {
   return !Number.isFinite(expiresAtMillis) || expiresAtMillis <= nowMillis;
 }
+
+
+export function activeReservationMatches(
+  active: { shopId?: unknown; reservationId?: unknown; customerId?: unknown } | undefined,
+  expected: { shopId: string; reservationId: string; customerId: string },
+): boolean {
+  return active?.shopId === expected.shopId
+    && active.reservationId === expected.reservationId
+    && active.customerId === expected.customerId;
+}

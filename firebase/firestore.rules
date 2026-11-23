@@ -95,6 +95,17 @@ service cloud.firestore {
         && resource.data.activeCount < get(shopPath(shopId)).data.queueCapacity;
     }
 
+    function validActiveReservationRemoval(shopId, reservationId, customerId) {
+      return customerId == null
+        || (customerId is string
+          && customerId.size() > 0
+          && exists(activePath(customerId))
+          && get(activePath(customerId)).data.shopId == shopId
+          && get(activePath(customerId)).data.customerId == customerId
+          && get(activePath(customerId)).data.reservationId == reservationId
+          && !existsAfter(activePath(customerId)));
+    }
+
     function validQueueDecrement(shopId) {
       let reservationId = request.resource.data.lastTransitionReservationId;
       let before = get(reservationPath(shopId, reservationId)).data;
@@ -103,6 +114,7 @@ service cloud.firestore {
         && before.status in ['waiting', 'called', 'serving']
         && after.status in ['completed', 'cancelled', 'skipped']
         && request.resource.data.sequence == resource.data.sequence
+        && validActiveReservationRemoval(shopId, reservationId, before.customerId)
         // Never allow a terminal transition to make the queue count negative.
         && resource.data.activeCount is int
         && resource.data.activeCount > 0
@@ -325,8 +337,7 @@ service cloud.firestore {
           )
           && (
             request.resource.data.status in ['completed', 'cancelled', 'skipped']
-              ? (resource.data.customerId == null
-                  || !existsAfter(activePath(resource.data.customerId)))
+              ? validActiveReservationRemoval(shopId, reservationId, resource.data.customerId)
                 && getAfter(metaPath(shopId)).data.lastTransitionReservationId == reservationId
                 && getAfter(metaPath(shopId)).data.activeCount == get(metaPath(shopId)).data.activeCount - 1
               : getAfter(metaPath(shopId)).data.activeCount == get(metaPath(shopId)).data.activeCount
@@ -346,10 +357,13 @@ service cloud.firestore {
       allow update: if false;
       allow delete: if signedIn()
         && resource.data.customerId is string
+        && resource.data.customerId == uid
         && (
           resource.data.customerId == request.auth.uid
           || isStaff(resource.data.shopId)
         )
+        && getAfter(reservationPath(resource.data.shopId, resource.data.reservationId)).data.shopId == resource.data.shopId
+        && getAfter(reservationPath(resource.data.shopId, resource.data.reservationId)).data.customerId == uid
         && getAfter(reservationPath(resource.data.shopId, resource.data.reservationId)).data.status in [
           'completed', 'cancelled', 'skipped'
         ];

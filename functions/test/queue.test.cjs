@@ -7,6 +7,7 @@ const {
   isActiveReservationStatus,
   isTerminalReservationStatus,
   isInvitationExpired,
+  activeReservationMatches,
 } = require('../lib/queue.js');
 
 test('only waiting, called and serving reservations remain active', () => {
@@ -44,4 +45,18 @@ test('invitation expires at its exact expiry boundary', () => {
   assert.equal(isInvitationExpired(now - 1, now), true);
   assert.equal(isInvitationExpired(Number.NaN, now), true);
   assert.equal(isInvitationExpired(Number.POSITIVE_INFINITY, now), true);
+});
+
+
+test('terminal transitions require the exact active reservation reference', () => {
+  const expected = {
+    shopId: 'shop-a',
+    reservationId: 'reservation-a',
+    customerId: 'customer-a',
+  };
+  assert.equal(activeReservationMatches({ ...expected }, expected), true);
+  assert.equal(activeReservationMatches(undefined, expected), false);
+  assert.equal(activeReservationMatches({ ...expected, reservationId: 'other' }, expected), false);
+  assert.equal(activeReservationMatches({ ...expected, shopId: 'other' }, expected), false);
+  assert.equal(activeReservationMatches({ ...expected, customerId: 'other' }, expected), false);
 });

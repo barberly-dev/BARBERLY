@@ -214,6 +214,36 @@ test('callable backend supports the complete private-invitation and queue lifecy
     assert.equal((await reservationRef.get()).data()?.status, 'serving');
     await queueMetaRef.update({ activeCount: 1 });
 
+    await activeRef.delete();
+    await expectFunctionError(
+      'transitionReservation',
+      { shopId: shop.shopId, reservationId: reservation.reservationId, status: 'completed' },
+      barber.idToken,
+      'FAILED_PRECONDITION',
+    );
+    assert.equal((await reservationRef.get()).data()?.status, 'serving');
+    assert.equal((await queueMetaRef.get()).data()?.activeCount, 1);
+
+    await activeRef.set({
+      shopId: shop.shopId,
+      reservationId: 'different-reservation',
+      customerId: customer.uid,
+    });
+    await expectFunctionError(
+      'transitionReservation',
+      { shopId: shop.shopId, reservationId: reservation.reservationId, status: 'completed' },
+      barber.idToken,
+      'FAILED_PRECONDITION',
+    );
+    assert.equal((await reservationRef.get()).data()?.status, 'serving');
+    assert.equal((await queueMetaRef.get()).data()?.activeCount, 1);
+
+    await activeRef.set({
+      shopId: shop.shopId,
+      reservationId: reservation.reservationId,
+      customerId: customer.uid,
+      createdAt: FieldValue.serverTimestamp(),
+    });
     await callFunction(
       'transitionReservation',
       { shopId: shop.shopId, reservationId: reservation.reservationId, status: 'completed' },

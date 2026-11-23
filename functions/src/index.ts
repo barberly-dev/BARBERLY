@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { initializeApp } from 'firebase-admin/app';
 import { FieldValue, Timestamp, getFirestore } from 'firebase-admin/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
-import { canTransitionReservation, isInvitationExpired, isTerminalReservationStatus } from './queue';
+import { activeReservationMatches, canTransitionReservation, isInvitationExpired, isTerminalReservationStatus } from './queue';
 
 initializeApp();
 const db = getFirestore();
@@ -271,7 +271,11 @@ export const transitionReservation = onCall({ region: REGION }, async (request) 
 
     const terminal = isTerminalReservationStatus(nextStatus);
     const meta = await transaction.get(metaRef);
-    const activeRef = data.customerId ? db.doc('activeReservations/' + String(data.customerId)) : null;
+    const customerId = data.customerId;
+    if (customerId !== null && (typeof customerId !== 'string' || customerId.length === 0)) {
+      throw new HttpsError('failed-precondition', 'مرجع الزبون في الحجز غير صالح.');
+    }
+    const activeRef = customerId === null ? null : db.doc('activeReservations/' + customerId);
     const active = terminal && activeRef ? await transaction.get(activeRef) : null;
 
     transaction.update(reservationRef, {
@@ -288,9 +292,13 @@ export const transitionReservation = onCall({ region: REGION }, async (request) 
       if (!Number.isSafeInteger(currentActiveCount) || currentActiveCount <= 0) {
         throw new HttpsError('failed-precondition', 'عداد الطابور غير متوافق مع الحجز النشط.');
       }
-      if (activeRef && active?.exists) {
-        if (active.data()?.reservationId !== reservationId) {
-          throw new HttpsError('failed-precondition', 'مرجع الحجز النشط لا يطابق الدور الحالي.');
+      if (activeRef) {
+        if (!active?.exists || !activeReservationMatches(active.data(), {
+          shopId,
+          reservationId,
+          customerId: customerId as string,
+        })) {
+          throw new HttpsError('failed-precondition', 'مرجع الحجز النشط مفقود أو لا يطابق الدور الحالي.');
         }
         transaction.delete(activeRef);
       }
