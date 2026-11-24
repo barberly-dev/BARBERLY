@@ -13,6 +13,23 @@ int decrementActiveQueueCount(int currentCount) {
   return currentCount - 1;
 }
 
+/// Reads a trusted integer from queue metadata without silently truncating doubles.
+int requireQueueInteger(
+  Object? value, {
+  required String label,
+  required int fallback,
+  required int min,
+  int? max,
+}) {
+  final resolved = value ?? fallback;
+  if (resolved is! int ||
+      resolved < min ||
+      (max != null && resolved > max)) {
+    throw StateError('بيانات $label غير متوافقة. حدّث الطابور ثم أعد المحاولة.');
+  }
+  return resolved;
+}
+
 void requireMatchingActiveReservation({
   required bool exists,
   required Object? activeShopId,
@@ -221,15 +238,39 @@ class SparkBackend {
         throw StateError('لديك حجز نشط بالفعل.');
       }
       final state = meta.data() ?? <String, dynamic>{};
-      final activeCount = (state['activeCount'] as num?)?.toInt() ?? 0;
-      final capacity =
-          (shop.data()?['queueCapacity'] as num?)?.toInt() ?? 25;
+      final capacity = requireQueueInteger(
+        shop.data()?['queueCapacity'],
+        label: 'سعة الطابور',
+        fallback: 25,
+        min: 1,
+        max: 1000,
+      );
+      final activeCount = requireQueueInteger(
+        state['activeCount'],
+        label: 'عدد الأدوار النشطة',
+        fallback: 0,
+        min: 0,
+        max: capacity,
+      );
+      final sequence = requireQueueInteger(
+        state['sequence'],
+        label: 'تسلسل الطابور',
+        fallback: 0,
+        min: 0,
+        max: 9007199254740990,
+      );
+      final averageServiceMinutes = requireQueueInteger(
+        shop.data()?['averageServiceMinutes'],
+        label: 'متوسط مدة الخدمة',
+        fallback: 20,
+        min: 5,
+        max: 120,
+      );
       if (activeCount >= capacity) {
         throw StateError('اكتملت سعة الطابور حالياً.');
       }
-      queueNumber = ((state['sequence'] as num?)?.toInt() ?? 0) + 1;
-      waitMinutes = activeCount *
-          ((shop.data()?['averageServiceMinutes'] as num?)?.toInt() ?? 20);
+      queueNumber = sequence + 1;
+      waitMinutes = activeCount * averageServiceMinutes;
       tx.set(reservationRef, {
         'shopId': shopId,
         'customerId': uid,
@@ -291,13 +332,38 @@ class SparkBackend {
         throw StateError('افتح المحل قبل إضافة زبون للطابور.');
       }
       final state = meta.data() ?? <String, dynamic>{};
-      final activeCount = (state['activeCount'] as num?)?.toInt() ?? 0;
-      final capacity =
-          (shop.data()?['queueCapacity'] as num?)?.toInt() ?? 25;
+      final capacity = requireQueueInteger(
+        shop.data()?['queueCapacity'],
+        label: 'سعة الطابور',
+        fallback: 25,
+        min: 1,
+        max: 1000,
+      );
+      final activeCount = requireQueueInteger(
+        state['activeCount'],
+        label: 'عدد الأدوار النشطة',
+        fallback: 0,
+        min: 0,
+        max: capacity,
+      );
+      final sequence = requireQueueInteger(
+        state['sequence'],
+        label: 'تسلسل الطابور',
+        fallback: 0,
+        min: 0,
+        max: 9007199254740990,
+      );
+      final averageServiceMinutes = requireQueueInteger(
+        shop.data()?['averageServiceMinutes'],
+        label: 'متوسط مدة الخدمة',
+        fallback: 20,
+        min: 5,
+        max: 120,
+      );
       if (activeCount >= capacity) {
         throw StateError('وصل الطابور إلى الحد الأقصى.');
       }
-      final queueNumber = ((state['sequence'] as num?)?.toInt() ?? 0) + 1;
+      final queueNumber = sequence + 1;
       tx.set(reservationRef, {
         'shopId': shopId,
         'customerId': null,
@@ -306,8 +372,7 @@ class SparkBackend {
         'queueNumber': queueNumber,
         'status': 'waiting',
         'source': 'walk_in',
-        'estimatedWaitMinutes': activeCount *
-            ((shop.data()?['averageServiceMinutes'] as num?)?.toInt() ?? 20),
+        'estimatedWaitMinutes': activeCount * averageServiceMinutes,
         'createdAt': FieldValue.serverTimestamp(),
         'updatedAt': FieldValue.serverTimestamp(),
       });
@@ -416,7 +481,13 @@ class SparkBackend {
           );
           tx.delete(activeRef);
         }
-        final count = (meta?.data()?['activeCount'] as num?)?.toInt() ?? 0;
+        final count = requireQueueInteger(
+          meta?.data()?['activeCount'],
+          label: 'عدد الأدوار النشطة',
+          fallback: 0,
+          min: 0,
+          max: 1000,
+        );
         tx.update(metaRef, {
           'activeCount': decrementActiveQueueCount(count),
           'lastTransitionReservationId': reservationId,

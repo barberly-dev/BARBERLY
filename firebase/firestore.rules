@@ -86,13 +86,25 @@ service cloud.firestore {
     function validQueueIncrement(shopId) {
       let reservationId = request.resource.data.lastReservationId;
       let reservation = getAfter(reservationPath(shopId, reservationId)).data;
+      let capacity = get(shopPath(shopId)).data.queueCapacity;
       return reservationId is string
         && reservation.shopId == shopId
         && reservation.status == 'waiting'
-        && reservation.queueNumber == request.resource.data.sequence
+        && reservation.queueNumber is int
+        && reservation.queueNumber > 0
+        && resource.data.sequence is int
+        && resource.data.sequence >= 0
+        && request.resource.data.sequence is int
         && request.resource.data.sequence == resource.data.sequence + 1
+        && resource.data.activeCount is int
+        && resource.data.activeCount >= 0
+        && request.resource.data.activeCount is int
         && request.resource.data.activeCount == resource.data.activeCount + 1
-        && resource.data.activeCount < get(shopPath(shopId)).data.queueCapacity;
+        && capacity is int
+        && capacity > 0
+        && capacity <= 1000
+        && resource.data.activeCount < capacity
+        && request.resource.data.activeCount <= capacity;
     }
 
     function validActiveReservationRemoval(shopId, reservationId, customerId) {
@@ -113,6 +125,9 @@ service cloud.firestore {
       return reservationId is string
         && before.status in ['waiting', 'called', 'serving']
         && after.status in ['completed', 'cancelled', 'skipped']
+        && resource.data.sequence is int
+        && resource.data.sequence >= 0
+        && request.resource.data.sequence is int
         && request.resource.data.sequence == resource.data.sequence
         && validActiveReservationRemoval(shopId, reservationId, before.customerId)
         // Never allow a terminal transition to make the queue count negative.

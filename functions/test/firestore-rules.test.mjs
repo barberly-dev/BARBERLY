@@ -285,7 +285,7 @@ test('private invitation can be redeemed once and then reserve/cancel atomically
   const reservationRef = doc(collection(customer, `shops/${shopRef.id}/reservations`));
   const activeRef = doc(customer, 'activeReservations/customer-invite');
   const queueRef = doc(customer, `shops/${shopRef.id}/meta/queue`);
-  await assertSucceeds(runTransaction(customer, async (tx) => {
+  const reserveCustomer = () => runTransaction(customer, async (tx) => {
     const p = await tx.get(customerProfile);
     const m = await tx.get(customerMember);
     const s = await tx.get(doc(customer, `shops/${shopRef.id}`));
@@ -318,7 +318,27 @@ test('private invitation can be redeemed once and then reserve/cancel atomically
       lastReservationId: reservationRef.id,
       updatedAt: serverTimestamp(),
     });
-  }));
+  });
+  const corruptQueueStates = [
+    { sequence: -1, activeCount: 0 },
+    { sequence: 0.5, activeCount: 0 },
+    { sequence: 0, activeCount: -1 },
+    { sequence: 0, activeCount: 0.5 },
+  ];
+  for (const corruptState of corruptQueueStates) {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await updateDoc(doc(context.firestore(), `shops/${shopRef.id}/meta/queue`), corruptState);
+    });
+    await assertFails(reserveCustomer());
+  }
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await updateDoc(doc(context.firestore(), `shops/${shopRef.id}/meta/queue`), {
+      sequence: 0,
+      activeCount: 0,
+      updatedAt: serverTimestamp(),
+    });
+  });
+  await assertSucceeds(reserveCustomer());
   await assertSucceeds(getDoc(reservationRef));
 
   await assertSucceeds(runTransaction(customer, async (tx) => {

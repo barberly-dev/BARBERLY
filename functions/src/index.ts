@@ -23,6 +23,40 @@ function requiredText(value: unknown, label: string, max = 120): string {
   return value.trim();
 }
 
+function queueInteger(value: unknown, fallback: number, min: number, max: number): number {
+  const resolved = value ?? fallback;
+  if (
+    typeof resolved !== 'number'
+    || !Number.isSafeInteger(resolved)
+    || resolved < min
+    || resolved > max
+  ) {
+    throw new HttpsError(
+      'failed-precondition',
+      'بيانات الطابور غير متوافقة. راجع إعدادات المحل قبل استقبال حجوزات جديدة.',
+    );
+  }
+  return resolved;
+}
+
+function readQueueState(
+  shopData: Record<string, unknown>,
+  metaData: Record<string, unknown>,
+): {
+  activeCount: number;
+  sequence: number;
+  queueCapacity: number;
+  averageServiceMinutes: number;
+} {
+  const queueCapacity = queueInteger(shopData.queueCapacity, 25, 1, 1000);
+  return {
+    activeCount: queueInteger(metaData.activeCount, 0, 0, queueCapacity),
+    sequence: queueInteger(metaData.sequence, 0, 0, Number.MAX_SAFE_INTEGER - 1),
+    queueCapacity,
+    averageServiceMinutes: queueInteger(shopData.averageServiceMinutes, 20, 5, 120),
+  };
+}
+
 async function assertStaff(shopId: string, uid: string): Promise<void> {
   const member = await db.doc('shops/' + shopId + '/members/' + uid).get();
   if (!member.exists || !['owner', 'staff'].includes(String(member.data()?.role))) {
@@ -166,13 +200,13 @@ export const createReservation = onCall({ region: REGION }, async (request) => {
       throw new HttpsError('failed-precondition', 'المحل مغلق ولا يستقبل الحجوزات حالياً.');
     }
     if (active.exists) throw new HttpsError('already-exists', 'لديك حجز نشط بالفعل في هذا المحل.');
-    const state = meta.data() ?? {};
-    const activeCount = Number(state.activeCount ?? 0);
-    if (activeCount >= Number(shop.data()?.queueCapacity ?? 25)) {
+    const queue = readQueueState(shop.data() ?? {}, meta.data() ?? {});
+    const { activeCount, sequence, queueCapacity, averageServiceMinutes } = queue;
+    if (activeCount >= queueCapacity) {
       throw new HttpsError('resource-exhausted', 'اكتملت سعة الطابور حالياً.');
     }
-    const queueNumber = Number(state.sequence ?? 0) + 1;
-    const estimatedWaitMinutes = activeCount * Number(shop.data()?.averageServiceMinutes ?? 20);
+    const queueNumber = sequence + 1;
+    const estimatedWaitMinutes = activeCount * averageServiceMinutes;
     transaction.set(reservationRef, {
       shopId,
       customerId: uid,
@@ -216,10 +250,10 @@ export const createWalkInReservation = onCall({ region: REGION }, async (request
     const shop = await transaction.get(shopRef);
     const meta = await transaction.get(metaRef);
     if (!shop.exists || shop.data()?.status !== 'open') throw new HttpsError('failed-precondition', 'افتح المحل قبل إضافة زبون للطابور.');
-    const state = meta.data() ?? {};
-    const activeCount = Number(state.activeCount ?? 0);
-    if (activeCount >= Number(shop.data()?.queueCapacity ?? 25)) throw new HttpsError('resource-exhausted', 'وصل الطابور إلى الحد الأقصى.');
-    queueNumber = Number(state.sequence ?? 0) + 1;
+    const queue = readQueueState(shop.data() ?? {}, meta.data() ?? {});
+    const { activeCount, sequence, queueCapacity, averageServiceMinutes } = queue;
+    if (activeCount >= queueCapacity) throw new HttpsError('resource-exhausted', 'وصل الطابور إلى الحد الأقصى.');
+    queueNumber = sequence + 1;
     transaction.set(reservationRef, {
       shopId,
       customerId: null,
@@ -228,7 +262,7 @@ export const createWalkInReservation = onCall({ region: REGION }, async (request
       queueNumber,
       status: 'waiting',
       source: 'walk_in',
-      estimatedWaitMinutes: activeCount * Number(shop.data()?.averageServiceMinutes ?? 20),
+      estimatedWaitMinutes: activeCount * averageServiceMinutes,
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
     });

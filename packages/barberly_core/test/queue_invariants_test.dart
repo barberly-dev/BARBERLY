@@ -62,4 +62,44 @@ void main() {
       );
     });
   });
+  group('requireQueueInteger', () {
+    test('accepts valid integers and configured defaults', () {
+      expect(
+        requireQueueInteger(
+          null,
+          label: 'sequence',
+          fallback: 0,
+          min: 0,
+          max: 25,
+        ),
+        0,
+      );
+      expect(
+        requireQueueInteger(
+          25,
+          label: 'capacity',
+          fallback: 25,
+          min: 1,
+          max: 1000,
+        ),
+        25,
+      );
+    });
+
+    test('rejects negative, fractional, non-integer and over-capacity values', () {
+      for (final value in <Object?>[-1, 0.5, '1', 26]) {
+        expect(
+          () => requireQueueInteger(
+            value,
+            label: 'activeCount',
+            fallback: 0,
+            min: 0,
+            max: 25,
+          ),
+          throwsA(isA<StateError>()),
+        );
+      }
+    });
+  });
+
 }

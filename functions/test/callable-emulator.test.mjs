@@ -154,6 +154,24 @@ test('callable backend supports the complete private-invitation and queue lifecy
       'ALREADY_EXISTS',
     );
 
+    const queueMetaRef = db.doc(`shops/${shop.shopId}/meta/queue`);
+    for (const corruptState of [
+      { activeCount: -1 },
+      { activeCount: 0.5 },
+      { activeCount: 26 },
+      { sequence: -1 },
+      { sequence: 0.5 },
+    ]) {
+      await queueMetaRef.update(corruptState);
+      await expectFunctionError(
+        'createReservation',
+        { shopId: shop.shopId },
+        customer.idToken,
+        'FAILED_PRECONDITION',
+      );
+      await queueMetaRef.update({ activeCount: 0, sequence: 0 });
+    }
+
     const concurrentBookings = await Promise.allSettled([
       callFunction('createReservation', { shopId: shop.shopId }, customer.idToken),
       callFunction('createReservation', { shopId: shop.shopId }, customer.idToken),
@@ -169,7 +187,6 @@ test('callable backend supports the complete private-invitation and queue lifecy
     assert.equal(reservation.estimatedWaitMinutes, 0);
     const reservationRef = db.doc(`shops/${shop.shopId}/reservations/${reservation.reservationId}`);
     const activeRef = db.doc(`activeReservations/${customer.uid}`);
-    const queueMetaRef = db.doc(`shops/${shop.shopId}/meta/queue`);
     assert.equal((await queueMetaRef.get()).data()?.activeCount, 1);
     assert.equal((await activeRef.get()).data()?.reservationId, reservation.reservationId);
 
@@ -252,6 +269,15 @@ test('callable backend supports the complete private-invitation and queue lifecy
     assert.equal((await reservationRef.get()).data()?.status, 'completed');
     assert.equal((await activeRef.get()).exists, false);
     assert.equal((await queueMetaRef.get()).data()?.activeCount, 0);
+
+    await queueMetaRef.update({ activeCount: -1 });
+    await expectFunctionError(
+      'createWalkInReservation',
+      { shopId: shop.shopId, customerName: 'Corrupt Queue Guest', customerPhone: '' },
+      barber.idToken,
+      'FAILED_PRECONDITION',
+    );
+    await queueMetaRef.update({ activeCount: 0 });
 
     const walkIn = await callFunction(
       'createWalkInReservation',
