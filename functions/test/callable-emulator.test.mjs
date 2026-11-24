@@ -156,9 +156,11 @@ test('callable backend supports the complete private-invitation and queue lifecy
 
     const queueMetaRef = db.doc(`shops/${shop.shopId}/meta/queue`);
     for (const corruptState of [
+      { activeCount: null },
       { activeCount: -1 },
       { activeCount: 0.5 },
       { activeCount: 26 },
+      { sequence: null },
       { sequence: -1 },
       { sequence: 0.5 },
     ]) {

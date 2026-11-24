@@ -23,20 +23,19 @@ function requiredText(value: unknown, label: string, max = 120): string {
   return value.trim();
 }
 
-function queueInteger(value: unknown, fallback: number, min: number, max: number): number {
-  const resolved = value ?? fallback;
+function queueInteger(value: unknown, min: number, max: number): number {
   if (
-    typeof resolved !== 'number'
-    || !Number.isSafeInteger(resolved)
-    || resolved < min
-    || resolved > max
+    typeof value !== 'number'
+    || !Number.isSafeInteger(value)
+    || value < min
+    || value > max
   ) {
     throw new HttpsError(
       'failed-precondition',
       'بيانات الطابور غير متوافقة. راجع إعدادات المحل قبل استقبال حجوزات جديدة.',
     );
   }
-  return resolved;
+  return value;
 }
 
 function readQueueState(
@@ -48,12 +47,12 @@ function readQueueState(
   queueCapacity: number;
   averageServiceMinutes: number;
 } {
-  const queueCapacity = queueInteger(shopData.queueCapacity, 25, 1, 1000);
+  const queueCapacity = queueInteger(shopData.queueCapacity, 1, 1000);
   return {
-    activeCount: queueInteger(metaData.activeCount, 0, 0, queueCapacity),
-    sequence: queueInteger(metaData.sequence, 0, 0, Number.MAX_SAFE_INTEGER - 1),
+    activeCount: queueInteger(metaData.activeCount, 0, queueCapacity),
+    sequence: queueInteger(metaData.sequence, 0, Number.MAX_SAFE_INTEGER - 1),
     queueCapacity,
-    averageServiceMinutes: queueInteger(shopData.averageServiceMinutes, 20, 5, 120),
+    averageServiceMinutes: queueInteger(shopData.averageServiceMinutes, 5, 120),
   };
 }
 

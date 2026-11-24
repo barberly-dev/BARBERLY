@@ -13,21 +13,17 @@ int decrementActiveQueueCount(int currentCount) {
   return currentCount - 1;
 }
 
-/// Reads a trusted integer from queue metadata without silently truncating doubles.
+/// Reads a trusted integer from queue metadata without silently truncating values.
 int requireQueueInteger(
   Object? value, {
   required String label,
-  required int fallback,
   required int min,
   int? max,
 }) {
-  final resolved = value ?? fallback;
-  if (resolved is! int ||
-      resolved < min ||
-      (max != null && resolved > max)) {
+  if (value is! int || value < min || (max != null && value > max)) {
     throw StateError('بيانات $label غير متوافقة. حدّث الطابور ثم أعد المحاولة.');
   }
-  return resolved;
+  return value;
 }
 
 void requireMatchingActiveReservation({
@@ -241,28 +237,24 @@ class SparkBackend {
       final capacity = requireQueueInteger(
         shop.data()?['queueCapacity'],
         label: 'سعة الطابور',
-        fallback: 25,
         min: 1,
         max: 1000,
       );
       final activeCount = requireQueueInteger(
         state['activeCount'],
         label: 'عدد الأدوار النشطة',
-        fallback: 0,
         min: 0,
         max: capacity,
       );
       final sequence = requireQueueInteger(
         state['sequence'],
         label: 'تسلسل الطابور',
-        fallback: 0,
         min: 0,
         max: 9007199254740990,
       );
       final averageServiceMinutes = requireQueueInteger(
         shop.data()?['averageServiceMinutes'],
         label: 'متوسط مدة الخدمة',
-        fallback: 20,
         min: 5,
         max: 120,
       );
@@ -335,28 +327,24 @@ class SparkBackend {
       final capacity = requireQueueInteger(
         shop.data()?['queueCapacity'],
         label: 'سعة الطابور',
-        fallback: 25,
         min: 1,
         max: 1000,
       );
       final activeCount = requireQueueInteger(
         state['activeCount'],
         label: 'عدد الأدوار النشطة',
-        fallback: 0,
         min: 0,
         max: capacity,
       );
       final sequence = requireQueueInteger(
         state['sequence'],
         label: 'تسلسل الطابور',
-        fallback: 0,
         min: 0,
         max: 9007199254740990,
       );
       final averageServiceMinutes = requireQueueInteger(
         shop.data()?['averageServiceMinutes'],
         label: 'متوسط مدة الخدمة',
-        fallback: 20,
         min: 5,
         max: 120,
       );
@@ -484,8 +472,7 @@ class SparkBackend {
         final count = requireQueueInteger(
           meta?.data()?['activeCount'],
           label: 'عدد الأدوار النشطة',
-          fallback: 0,
-          min: 0,
+            min: 0,
           max: 1000,
         );
         tx.update(metaRef, {
