@@ -330,6 +330,7 @@ service cloud.firestore {
             (request.resource.data.source == 'remote'
               && request.resource.data.customerId == request.auth.uid
               && get(profilePath(request.auth.uid)).data.role == 'customer'
+              && get(profilePath(request.auth.uid)).data.shopId == shopId
               && get(memberPath(shopId, request.auth.uid)).data.role == 'customer'
               && !exists(activePath(request.auth.uid))
               && getAfter(activePath(request.auth.uid)).data.reservationId == reservationId)
