@@ -189,6 +189,75 @@ test('Spark client can create a shop only as an atomic owner setup', async () =>
   await assertSucceeds(getDoc(doc(db, `shops/${shopRef.id}`)));
 });
 
+test('a customer cannot reserve in a shop different from their profile link', async () => {
+  const customerId = 'customer-multi-shop';
+  const customer = signedIn(customerId);
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const admin = context.firestore();
+    await setDoc(doc(admin, `profiles/${customerId}`), {
+      ...profile(customerId),
+      shopId: 'shop-a',
+      shopName: 'Shop A',
+    });
+    await setDoc(doc(admin, 'shops/shop-b'), {
+      ownerId: 'barber-b',
+      name: 'Shop B',
+      status: 'open',
+      queueCapacity: 25,
+    });
+    await setDoc(doc(admin, `shops/shop-b/members/${customerId}`), {
+      uid: customerId,
+      role: 'customer',
+    });
+    await setDoc(doc(admin, 'shops/shop-b/meta/queue'), {
+      sequence: 0,
+      activeCount: 0,
+      updatedAt: serverTimestamp(),
+    });
+  });
+
+  const reservationRef = doc(collection(customer, 'shops/shop-b/reservations'));
+  const activeRef = doc(customer, `activeReservations/${customerId}`);
+  const queueRef = doc(customer, 'shops/shop-b/meta/queue');
+
+  await assertFails(runTransaction(customer, async (tx) => {
+    const profileSnap = await tx.get(doc(customer, `profiles/${customerId}`));
+    const memberSnap = await tx.get(doc(customer, `shops/shop-b/members/${customerId}`));
+    const shopSnap = await tx.get(doc(customer, 'shops/shop-b'));
+    const activeSnap = await tx.get(activeRef);
+    const queueSnap = await tx.get(queueRef);
+    if (!profileSnap.exists() || !memberSnap.exists() || !shopSnap.exists()
+        || activeSnap.exists() || !queueSnap.exists()) {
+      throw new Error('reservation precondition failed');
+    }
+    tx.set(reservationRef, {
+      shopId: 'shop-b',
+      customerId,
+      customerName: 'Test User',
+      customerPhone: '+213551234567',
+      queueNumber: 1,
+      status: 'waiting',
+      source: 'remote',
+      estimatedWaitMinutes: 0,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    tx.set(activeRef, {
+      shopId: 'shop-b',
+      reservationId: reservationRef.id,
+      customerId,
+      createdAt: serverTimestamp(),
+    });
+    tx.update(queueRef, {
+      sequence: 1,
+      activeCount: 1,
+      lastReservationId: reservationRef.id,
+      updatedAt: serverTimestamp(),
+    });
+  }));
+  await assertFails(getDoc(reservationRef));
+});
+
 test('private invitation can be redeemed once and then reserve/cancel atomically', async () => {
   const barber = signedIn('barber-invite');
   const customer = signedIn('customer-invite');
