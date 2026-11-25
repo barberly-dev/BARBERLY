@@ -255,7 +255,13 @@ test('a customer cannot reserve in a shop different from their profile link', as
       updatedAt: serverTimestamp(),
     });
   }));
-  await assertFails(getDoc(reservationRef));
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const stored = await getDoc(doc(
+      context.firestore(),
+      `shops/shop-b/reservations/${reservationRef.id}`,
+    ));
+    if (stored.exists()) throw new Error('cross-shop reservation was written');
+  });
 });
 
 test('private invitation can be redeemed once and then reserve/cancel atomically', async () => {
