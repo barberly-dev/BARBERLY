@@ -62,6 +62,7 @@ void main() {
       );
     });
   });
+
   group('requireQueueInteger', () {
     test('accepts valid integer queue values', () {
       expect(
@@ -84,13 +85,12 @@ void main() {
       );
     });
 
-    test('rejects negative, fractional, non-integer and over-capacity values', () {
+    test('rejects null, negative, fractional, non-integer and over-capacity values', () {
       for (final value in <Object?>[null, -1, 0.5, '1', 26]) {
         expect(
           () => requireQueueInteger(
             value,
             label: 'activeCount',
-            fallback: 0,
             min: 0,
             max: 25,
           ),
@@ -99,5 +99,4 @@ void main() {
       }
     });
   });
-
 }
