@@ -60,12 +60,13 @@ jobs:
           echo "dev.steenbakker.mobile_scanner.useUnbundled=true" >> android/gradle.properties
           python3 ../../.github/scripts/generate-notification-sound.py android/app/src/main/res/raw/barber_call.wav
           python3 ../../.github/scripts/configure_apk_installer.py android/app/src/main/AndroidManifest.xml
-      - name: Configure optional stable release signing
+      - name: Require stable release signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          REQUIRE_ANDROID_RELEASE_SIGNING: 'true'
         run: python3 ../../.github/scripts/configure-android-signing.py
       - name: Resolve dependencies
         run: flutter pub get
@@ -142,12 +143,13 @@ jobs:
           python3 ../../.github/scripts/enable_android_desugaring.py android/app
           python3 ../../.github/scripts/generate-notification-sound.py android/app/src/main/res/raw/barber_call.wav
           python3 ../../.github/scripts/configure_apk_installer.py android/app/src/main/AndroidManifest.xml
-      - name: Configure optional stable release signing
+      - name: Require stable release signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          REQUIRE_ANDROID_RELEASE_SIGNING: 'true'
         run: python3 ../../.github/scripts/configure-android-signing.py
       - name: Resolve dependencies
         run: flutter pub get
