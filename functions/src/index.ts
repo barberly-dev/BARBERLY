@@ -192,8 +192,14 @@ export const createReservation = onCall({ region: REGION }, async (request) => {
     const active = await transaction.get(activeRef);
     const meta = await transaction.get(metaRef);
 
-    if (!profile.exists || profile.data()?.role !== 'customer' || !member.exists || member.data()?.role !== 'customer') {
-      throw new HttpsError('permission-denied', 'يجب الانضمام إلى المحل بدعوة صالحة أولاً.');
+    if (
+      !profile.exists
+      || profile.data()?.role !== 'customer'
+      || profile.data()?.shopId !== shopId
+      || !member.exists
+      || member.data()?.role !== 'customer'
+    ) {
+      throw new HttpsError('permission-denied', 'يجب الانضمام إلى هذا المحل بدعوة صالحة أولاً.');
     }
     if (!shop.exists || shop.data()?.status !== 'open') {
       throw new HttpsError('failed-precondition', 'المحل مغلق ولا يستقبل الحجوزات حالياً.');
