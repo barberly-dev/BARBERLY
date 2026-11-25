@@ -223,6 +223,7 @@ class SparkBackend {
       final meta = await tx.get(metaRef);
       if (!profile.exists ||
           profile.data()?['role'] != 'customer' ||
+          profile.data()?['shopId'] != shopId ||
           !member.exists ||
           member.data()?['role'] != 'customer') {
         throw StateError('اربط حسابك بالمحل بدعوة صالحة أولاً.');
