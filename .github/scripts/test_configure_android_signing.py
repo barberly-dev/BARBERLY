@@ -23,6 +23,7 @@ class ConfigureAndroidSigningTests(unittest.TestCase):
         env = os.environ.copy()
         for name in SIGNING_ENV:
             env.pop(name, None)
+        env.pop("REQUIRE_ANDROID_RELEASE_SIGNING", None)
         env.update(overrides if overrides is not None else SIGNING_ENV)
         return subprocess.run(
             [sys.executable, str(SCRIPT)],
@@ -89,6 +90,17 @@ class ConfigureAndroidSigningTests(unittest.TestCase):
             generated = gradle_file.read_text(encoding="utf-8")
             self.assertIn("new Properties()", generated)
             self.assertIn("signingConfig signingConfigs.barberlyRelease", generated)
+
+    def test_missing_secrets_fail_when_release_signing_is_required(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "android" / "app").mkdir(parents=True)
+            result = self.run_script(root, {
+                "REQUIRE_ANDROID_RELEASE_SIGNING": "true",
+            })
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("Stable Android release signing is required", result.stdout)
+            self.assertFalse((root / "android" / "app" / "barberly-upload-key.jks").exists())
 
     def test_partial_secrets_fail_without_writing_keystore(self):
         with tempfile.TemporaryDirectory() as temp:
