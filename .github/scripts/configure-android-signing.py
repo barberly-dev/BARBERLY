@@ -18,6 +18,12 @@ values = {name: os.environ.get(name, "") for name in secret_names}
 present = [bool(value) for value in values.values()]
 
 if not any(present):
+    require_signing = os.environ.get("REQUIRE_ANDROID_RELEASE_SIGNING", "").strip().lower() in {
+        "1", "true", "yes"
+    }
+    if require_signing:
+        print("::error::Stable Android release signing is required, but no signing secrets are configured.")
+        sys.exit(1)
     print("::warning::No Android release keystore secrets configured. This APK uses Flutter's default debug signing and is for testing only.")
     sys.exit(0)
 
