@@ -154,6 +154,31 @@ test('callable backend supports the complete private-invitation and queue lifecy
       'ALREADY_EXISTS',
     );
 
+    const foreignShopId = `foreign-${randomBytes(6).toString('hex')}`;
+    await db.doc(`shops/${foreignShopId}`).set({
+      ownerId: barber.uid,
+      name: 'Foreign Shop',
+      city: 'Oran',
+      phone: '',
+      status: 'open',
+      queueCapacity: 25,
+      averageServiceMinutes: 20,
+    });
+    await db.doc(`shops/${foreignShopId}/members/${customer.uid}`).set({
+      uid: customer.uid,
+      role: 'customer',
+    });
+    await db.doc(`shops/${foreignShopId}/meta/queue`).set({
+      sequence: 0,
+      activeCount: 0,
+    });
+    await expectFunctionError(
+      'createReservation',
+      { shopId: foreignShopId },
+      customer.idToken,
+      'PERMISSION_DENIED',
+    );
+
     const queueMetaRef = db.doc(`shops/${shop.shopId}/meta/queue`);
     for (const corruptState of [
       { activeCount: null },
