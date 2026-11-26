@@ -26,6 +26,24 @@ int requireQueueInteger(
   return value;
 }
 
+/// Counts every active queue entry before [queueNumber].
+///
+/// The queue capacity is bounded at 1,000, so the live query can safely read
+/// the complete active queue instead of silently truncating it at 100 entries.
+int countQueueEntriesAhead(
+  Iterable<Map<String, dynamic>> entries,
+  int queueNumber,
+) {
+  const activeStatuses = {'waiting', 'called', 'serving'};
+  return entries.where((entry) {
+    final number = entry['queueNumber'];
+    return number is int &&
+        number > 0 &&
+        number < queueNumber &&
+        activeStatuses.contains(entry['status']);
+  }).length;
+}
+
 void requireMatchingActiveReservation({
   required bool exists,
   required Object? activeShopId,
