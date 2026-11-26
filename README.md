@@ -21,7 +21,7 @@ There is no public shop directory or map. A customer can join only with a time-l
 
 ## Configure Firebase
 
-Follow docs/FIREBASE_SETUP.md. The Android APK workflow requires repository variables for the two Firebase Android app IDs, API key, sender ID and project ID. It deliberately shows a setup notice if these values are absent.
+Follow docs/FIREBASE_SETUP.md. The Android Release APK workflow requires the Firebase API key, numeric Sender ID and matching Android App ID for each app. It validates that both App IDs belong to the configured BARBERLY project and fails closed before building if configuration is missing or mismatched; it does not produce nonfunctional APK artifacts.
 
 ## Build
 
