@@ -99,4 +99,32 @@ void main() {
       }
     });
   });
+
+  group('countQueueEntriesAhead', () {
+    test('counts the complete queue when more than 100 customers are ahead', () {
+      final entries = List.generate(
+        125,
+        (index) => <String, dynamic>{
+          'queueNumber': index + 1,
+          'status': 'waiting',
+        },
+      );
+
+      expect(countQueueEntriesAhead(entries, 126), 125);
+    });
+
+    test('counts only earlier active entries with valid integer numbers', () {
+      final entries = <Map<String, dynamic>>[
+        {'queueNumber': 1, 'status': 'waiting'},
+        {'queueNumber': 2, 'status': 'called'},
+        {'queueNumber': 3, 'status': 'serving'},
+        {'queueNumber': 4, 'status': 'completed'},
+        {'queueNumber': 0, 'status': 'waiting'},
+        {'queueNumber': 5, 'status': 'waiting'},
+        {'queueNumber': '6', 'status': 'waiting'},
+      ];
+
+      expect(countQueueEntriesAhead(entries, 5), 3);
+    });
+  });
 }
