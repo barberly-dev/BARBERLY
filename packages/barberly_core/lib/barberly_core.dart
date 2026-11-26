@@ -2128,7 +2128,7 @@ class _QueueTab extends StatelessWidget {
         .doc(shopId)
         .collection('reservations')
         .where('status', whereIn: activeReservationStatuses)
-        .limit(100);
+        ;
     return ListView(padding: const EdgeInsets.all(18), children: [
       _WelcomeCard(
           title: 'لوحة التحكم',
@@ -2580,7 +2580,7 @@ class _CustomerQueuePosition extends StatelessWidget {
         .doc(shopId)
         .collection('publicQueue')
         .where('status', whereIn: activeReservationStatuses)
-        .limit(100);
+        ;
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: publicQueue.snapshots(),
       builder: (context, snapshot) {
@@ -2590,12 +2590,10 @@ class _CustomerQueuePosition extends StatelessWidget {
             child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
           );
         }
-        final ahead = snapshot.data!.docs.where((doc) {
-          final data = doc.data();
-          final number = (data['queueNumber'] as num?)?.toInt() ?? 0;
-          return number > 0 && number < queueNumber &&
-              activeReservationStatuses.contains(data['status']);
-        }).length;
+        final ahead = countQueueEntriesAhead(
+          snapshot.data!.docs.map((doc) => doc.data()),
+          queueNumber,
+        );
         final estimate = ahead * serviceMinutes;
         return Column(children: [
           Row(children: [
