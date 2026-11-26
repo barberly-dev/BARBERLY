@@ -214,8 +214,13 @@ test('callable backend supports the complete private-invitation and queue lifecy
     assert.equal(reservation.estimatedWaitMinutes, 0);
     const reservationRef = db.doc(`shops/${shop.shopId}/reservations/${reservation.reservationId}`);
     const activeRef = db.doc(`activeReservations/${customer.uid}`);
+    const publicQueueRef = db.doc(`shops/${shop.shopId}/publicQueue/${reservation.reservationId}`);
     assert.equal((await queueMetaRef.get()).data()?.activeCount, 1);
     assert.equal((await activeRef.get()).data()?.reservationId, reservation.reservationId);
+    const initialPublicQueue = (await publicQueueRef.get()).data();
+    assert.equal(initialPublicQueue?.queueNumber, 1);
+    assert.equal(initialPublicQueue?.status, 'waiting');
+    assert.deepEqual(Object.keys(initialPublicQueue ?? {}).sort(), ['queueNumber', 'status', 'updatedAt']);
 
     await expectFunctionError(
       'transitionReservation',
@@ -235,11 +240,13 @@ test('callable backend supports the complete private-invitation and queue lifecy
       { shopId: shop.shopId, reservationId: reservation.reservationId, status: 'called' },
       barber.idToken,
     );
+    assert.equal((await publicQueueRef.get()).data()?.status, 'called');
     await callFunction(
       'transitionReservation',
       { shopId: shop.shopId, reservationId: reservation.reservationId, status: 'serving' },
       barber.idToken,
     );
+    assert.equal((await publicQueueRef.get()).data()?.status, 'serving');
 
     await expectFunctionError(
       'transitionReservation',
@@ -247,16 +254,29 @@ test('callable backend supports the complete private-invitation and queue lifecy
       customer.idToken,
       'FAILED_PRECONDITION',
     );
-    // A corrupt zero queue count must not be silently clamped while completing a live reservation.
-    await queueMetaRef.update({ activeCount: 0 });
-    await expectFunctionError(
-      'transitionReservation',
-      { shopId: shop.shopId, reservationId: reservation.reservationId, status: 'completed' },
-      barber.idToken,
-      'FAILED_PRECONDITION',
-    );
-    assert.equal((await reservationRef.get()).data()?.status, 'serving');
-    await queueMetaRef.update({ activeCount: 1 });
+    // Corrupt counters and sequence values must never be coerced or decremented.
+    for (const corruptState of [
+      { activeCount: 0 },
+      { activeCount: null },
+      { activeCount: -1 },
+      { activeCount: 0.5 },
+      { activeCount: '1' },
+      { activeCount: 26 },
+      { sequence: null },
+      { sequence: -1 },
+      { sequence: 0.5 },
+    ]) {
+      await queueMetaRef.update(corruptState);
+      await expectFunctionError(
+        'transitionReservation',
+        { shopId: shop.shopId, reservationId: reservation.reservationId, status: 'completed' },
+        barber.idToken,
+        'FAILED_PRECONDITION',
+      );
+      assert.equal((await reservationRef.get()).data()?.status, 'serving');
+      assert.equal((await activeRef.get()).exists, true);
+    }
+    await queueMetaRef.update({ activeCount: 1, sequence: 1 });
 
     await activeRef.delete();
     await expectFunctionError(
@@ -295,6 +315,7 @@ test('callable backend supports the complete private-invitation and queue lifecy
     );
     assert.equal((await reservationRef.get()).data()?.status, 'completed');
     assert.equal((await activeRef.get()).exists, false);
+    assert.equal((await publicQueueRef.get()).exists, false);
     assert.equal((await queueMetaRef.get()).data()?.activeCount, 0);
 
     await queueMetaRef.update({ activeCount: -1 });
@@ -311,16 +332,22 @@ test('callable backend supports the complete private-invitation and queue lifecy
       { shopId: shop.shopId, customerName: 'Walk-in Guest', customerPhone: '' },
       barber.idToken,
     );
+    const walkInPublicQueueRef = db.doc(
+      `shops/${shop.shopId}/publicQueue/${walkIn.reservationId}`,
+    );
+    assert.equal((await walkInPublicQueueRef.get()).data()?.status, 'waiting');
     await callFunction(
       'transitionReservation',
       { shopId: shop.shopId, reservationId: walkIn.reservationId, status: 'called' },
       barber.idToken,
     );
+    assert.equal((await walkInPublicQueueRef.get()).data()?.status, 'called');
     await callFunction(
       'transitionReservation',
       { shopId: shop.shopId, reservationId: walkIn.reservationId, status: 'skipped' },
       barber.idToken,
     );
+    assert.equal((await walkInPublicQueueRef.get()).exists, false);
     assert.equal((await queueMetaRef.get()).data()?.activeCount, 0);
 
     const secondInvitation = await callFunction(
@@ -350,6 +377,9 @@ test('callable backend supports the complete private-invitation and queue lifecy
     );
     assert.equal((await secondReservationRef.get()).data()?.status, 'cancelled');
     assert.equal((await secondActiveRef.get()).exists, false);
+    assert.equal((await db.doc(
+      `shops/${shop.shopId}/publicQueue/${secondReservation.reservationId}`,
+    ).get()).exists, false);
     assert.equal((await queueMetaRef.get()).data()?.activeCount, 0);
     await expectFunctionError(
       'transitionReservation',
