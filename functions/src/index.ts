@@ -183,6 +183,7 @@ export const createReservation = onCall({ region: REGION }, async (request) => {
   const activeRef = db.doc('activeReservations/' + uid);
   const metaRef = shopRef.collection('meta').doc('queue');
   const reservationRef = shopRef.collection('reservations').doc();
+  const publicQueueRef = shopRef.collection('publicQueue').doc(reservationRef.id);
   let response: { reservationId: string; queueNumber: number; estimatedWaitMinutes: number } | undefined;
 
   await db.runTransaction(async (transaction) => {
@@ -224,6 +225,11 @@ export const createReservation = onCall({ region: REGION }, async (request) => {
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
     });
+    transaction.set(publicQueueRef, {
+      queueNumber,
+      status: 'waiting',
+      updatedAt: FieldValue.serverTimestamp(),
+    });
     transaction.set(activeRef, {
       shopId,
       reservationId: reservationRef.id,
@@ -250,6 +256,7 @@ export const createWalkInReservation = onCall({ region: REGION }, async (request
   const shopRef = db.doc('shops/' + shopId);
   const metaRef = shopRef.collection('meta').doc('queue');
   const reservationRef = shopRef.collection('reservations').doc();
+  const publicQueueRef = shopRef.collection('publicQueue').doc(reservationRef.id);
   let queueNumber = 0;
   await db.runTransaction(async (transaction) => {
     const shop = await transaction.get(shopRef);
@@ -271,6 +278,11 @@ export const createWalkInReservation = onCall({ region: REGION }, async (request
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
     });
+    transaction.set(publicQueueRef, {
+      queueNumber,
+      status: 'waiting',
+      updatedAt: FieldValue.serverTimestamp(),
+    });
     transaction.set(metaRef, { sequence: queueNumber, activeCount: activeCount + 1, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
   });
   return { reservationId: reservationRef.id, queueNumber };
@@ -288,6 +300,7 @@ export const transitionReservation = onCall({ region: REGION }, async (request) 
   const shopRef = db.doc('shops/' + shopId);
   const reservationRef = shopRef.collection('reservations').doc(reservationId);
   const metaRef = shopRef.collection('meta').doc('queue');
+  const publicQueueRef = shopRef.collection('publicQueue').doc(reservationId);
 
   await db.runTransaction(async (transaction) => {
     const reservation = await transaction.get(reservationRef);
@@ -310,6 +323,11 @@ export const transitionReservation = onCall({ region: REGION }, async (request) 
 
     const terminal = isTerminalReservationStatus(nextStatus);
     const meta = await transaction.get(metaRef);
+    const shop = terminal ? await transaction.get(shopRef) : null;
+    if (data.shopId !== shopId) {
+      throw new HttpsError('failed-precondition', 'المحل المسجل في الحجز لا يطابق مسار الطابور.');
+    }
+    const queueNumber = queueInteger(data.queueNumber, 1, Number.MAX_SAFE_INTEGER);
     const customerId = data.customerId;
     if (customerId !== null && (typeof customerId !== 'string' || customerId.length === 0)) {
       throw new HttpsError('failed-precondition', 'مرجع الزبون في الحجز غير صالح.');
@@ -327,10 +345,12 @@ export const transitionReservation = onCall({ region: REGION }, async (request) 
     });
 
     if (terminal) {
-      const currentActiveCount = Number(meta.data()?.activeCount ?? 0);
-      if (!Number.isSafeInteger(currentActiveCount) || currentActiveCount <= 0) {
-        throw new HttpsError('failed-precondition', 'عداد الطابور غير متوافق مع الحجز النشط.');
+      if (!shop?.exists) {
+        throw new HttpsError('failed-precondition', 'المحل المرتبط بالحجز غير موجود.');
       }
+      const capacity = queueInteger(shop.data()?.queueCapacity, 1, 1000);
+      const currentActiveCount = queueInteger(meta.data()?.activeCount, 1, capacity);
+      queueInteger(meta.data()?.sequence, 0, Number.MAX_SAFE_INTEGER - 1);
       if (activeRef) {
         if (!active?.exists || !activeReservationMatches(active.data(), {
           shopId,
@@ -341,11 +361,18 @@ export const transitionReservation = onCall({ region: REGION }, async (request) 
         }
         transaction.delete(activeRef);
       }
+      transaction.delete(publicQueueRef);
       transaction.set(
         metaRef,
         { activeCount: currentActiveCount - 1, updatedAt: FieldValue.serverTimestamp() },
         { merge: true },
       );
+    } else {
+      transaction.set(publicQueueRef, {
+        queueNumber,
+        status: nextStatus,
+        updatedAt: FieldValue.serverTimestamp(),
+      });
     }
   });
   return { success: true, status: nextStatus };
