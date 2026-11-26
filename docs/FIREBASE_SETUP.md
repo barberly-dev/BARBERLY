@@ -23,7 +23,7 @@ Open BARBERLY > Settings > Secrets and variables > Actions > Variables and add:
 - FIREBASE_CUSTOMER_APP_ID — App ID for com.barberly.barberly_customer.
 - FIREBASE_BARBER_APP_ID — App ID for com.barberly.barberly_barber.
 
-These are client configuration identifiers, not service-account credentials. Restrict the API key in Google Cloud where applicable. The workflow injects them at build time. When app IDs are missing, the APK intentionally displays a setup notice rather than fake login controls.
+These are client configuration identifiers, not service-account credentials. Restrict the API key in Google Cloud where applicable. The workflow injects them at build time and validates that each Android App ID matches the numeric Sender ID and the configured BARBERLY project. It fails before APK build if the API key, Sender ID or app-specific App ID is missing or malformed; it does not produce a nonfunctional APK. If FIREBASE_PROJECT_ID is omitted, the documented project ID barberly-1f089 is used.
 
 ## 3. Email verification and Spark-compatible Firestore backend
 
@@ -62,7 +62,7 @@ Open BARBERLY > Settings > Secrets and variables > Actions > Secrets and create 
 - `ANDROID_KEY_ALIAS` — `barberly` (or the alias you selected).
 - `ANDROID_KEY_PASSWORD` — the key password.
 
-The workflow configures this key for both apps when all four secrets are present. It fails closed if only some signing secrets are configured. When none are configured, CI still builds test APKs using Flutter's default debug signing and displays a warning; those APKs are not suitable for production updates. Never put passwords in repository variables or source files.
+The workflow configures this key for both apps and requires all four signing secrets for Release APK builds. It fails closed when any signing secret is missing or invalid; it never uploads a debug-signed APK as a Release artifact. Never put passwords in repository variables or source files.
 
 The signing key is separate from Firebase credentials. Do not enable billing or deploy Firebase services as part of this signing setup.
 
