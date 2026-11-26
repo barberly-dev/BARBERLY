@@ -834,3 +834,40 @@ test('terminal queue transitions cannot decrement an already empty queue', async
     });
   }));
 });
+
+
+test('customers cannot create an active pointer to a reservation whose shop data does not match', async () => {
+  const customerId = 'cross-shop-pointer-customer';
+  const customer = signedIn(customerId);
+  const shopId = 'pointer-shop';
+  const reservationId = 'mismatched-shop-reservation';
+
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const admin = context.firestore();
+    await setDoc(doc(admin, `profiles/${customerId}`), {
+      ...profile(customerId),
+      shopId,
+    });
+    await setDoc(doc(admin, `shops/${shopId}`), {
+      ownerId: 'pointer-shop-owner',
+      name: 'Pointer Shop',
+    });
+    await setDoc(doc(admin, `shops/${shopId}/members/${customerId}`), {
+      uid: customerId,
+      role: 'customer',
+    });
+    await setDoc(doc(admin, `shops/${shopId}/reservations/${reservationId}`), {
+      shopId: 'different-shop',
+      customerId,
+      queueNumber: 1,
+      status: 'waiting',
+    });
+  });
+
+  await assertFails(setDoc(doc(customer, `activeReservations/${customerId}`), {
+    shopId,
+    reservationId,
+    customerId,
+    createdAt: serverTimestamp(),
+  }));
+});
