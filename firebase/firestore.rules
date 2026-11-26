@@ -333,6 +333,8 @@ service cloud.firestore {
               && get(profilePath(request.auth.uid)).data.shopId == shopId
               && get(memberPath(shopId, request.auth.uid)).data.role == 'customer'
               && !exists(activePath(request.auth.uid))
+              && getAfter(activePath(request.auth.uid)).data.shopId == shopId
+              && getAfter(activePath(request.auth.uid)).data.customerId == request.auth.uid
               && getAfter(activePath(request.auth.uid)).data.reservationId == reservationId)
             ||
             (request.resource.data.source == 'walk_in'
@@ -367,7 +369,15 @@ service cloud.firestore {
         || (signedIn() && resource.data.shopId is string && isStaff(resource.data.shopId));
       allow list: if false;
       allow create: if self(uid)
+        && request.resource.data.keys().hasOnly(['shopId', 'reservationId', 'customerId', 'createdAt'])
+        && request.resource.data.shopId is string
+        && request.resource.data.reservationId is string
         && request.resource.data.customerId == uid
+        && request.resource.data.createdAt == request.time
+        && get(profilePath(uid)).data.role == 'customer'
+        && get(profilePath(uid)).data.shopId == request.resource.data.shopId
+        && get(memberPath(request.resource.data.shopId, uid)).data.role == 'customer'
+        && getAfter(reservationPath(request.resource.data.shopId, request.resource.data.reservationId)).data.shopId == request.resource.data.shopId
         && getAfter(reservationPath(request.resource.data.shopId, request.resource.data.reservationId)).data.customerId == uid
         && getAfter(reservationPath(request.resource.data.shopId, request.resource.data.reservationId)).data.status == 'waiting';
       allow update: if false;
