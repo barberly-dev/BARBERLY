@@ -56,13 +56,6 @@ function readQueueState(
   };
 }
 
-async function assertStaff(shopId: string, uid: string): Promise<void> {
-  const member = await db.doc('shops/' + shopId + '/members/' + uid).get();
-  if (!member.exists || !['owner', 'staff'].includes(String(member.data()?.role))) {
-    throw new HttpsError('permission-denied', 'هذه العملية متاحة لطاقم المحل فقط.');
-  }
-}
-
 export const createShop = onCall({ region: REGION }, async (request) => {
   const uid = uidOf(request);
   const name = requiredText(request.data?.name, 'اسم المحل', 80);
@@ -79,6 +72,9 @@ export const createShop = onCall({ region: REGION }, async (request) => {
   const memberRef = shopRef.collection('members').doc(uid);
   await db.runTransaction(async (transaction) => {
     const freshProfile = await transaction.get(profileRef);
+    if (!freshProfile.exists || freshProfile.data()?.role !== 'barber') {
+      throw new HttpsError('permission-denied', 'أنشئ حساب الحلاق أولاً.');
+    }
     if (freshProfile.data()?.shopId) throw new HttpsError('already-exists', 'هذا الحساب مرتبط بمحل بالفعل.');
     transaction.set(shopRef, {
       ownerId: uid,
@@ -114,21 +110,31 @@ export const createShop = onCall({ region: REGION }, async (request) => {
 export const createInvitation = onCall({ region: REGION }, async (request) => {
   const uid = uidOf(request);
   const shopId = requiredText(request.data?.shopId, 'shopId', 100);
-  await assertStaff(shopId, uid);
-  const shop = await db.doc('shops/' + shopId).get();
-  if (!shop.exists) throw new HttpsError('not-found', 'المحل غير موجود.');
-
+  const shopRef = db.doc('shops/' + shopId);
+  const memberRef = shopRef.collection('members').doc(uid);
   const token = randomBytes(24).toString('hex');
   const tokenHash = createHash('sha256').update(token).digest('hex');
+  const invitationRef = db.doc('invitations/' + tokenHash);
   const expiresAt = Timestamp.fromMillis(Date.now() + 15 * 60 * 1000);
-  await db.doc('invitations/' + tokenHash).set({
-    shopId,
-    createdBy: uid,
-    createdAt: FieldValue.serverTimestamp(),
-    expiresAt,
-    used: false,
+  let shopName = '';
+
+  await db.runTransaction(async (transaction) => {
+    const member = await transaction.get(memberRef);
+    const shop = await transaction.get(shopRef);
+    if (!member.exists || !['owner', 'staff'].includes(String(member.data()?.role))) {
+      throw new HttpsError('permission-denied', 'هذه العملية متاحة لطاقم المحل فقط.');
+    }
+    if (!shop.exists) throw new HttpsError('not-found', 'المحل غير موجود.');
+    shopName = String(shop.data()?.name ?? '');
+    transaction.create(invitationRef, {
+      shopId,
+      createdBy: uid,
+      createdAt: FieldValue.serverTimestamp(),
+      expiresAt,
+      used: false,
+    });
   });
-  return { token, expiresAtMillis: expiresAt.toMillis(), shopName: shop.data()?.name ?? '' };
+  return { token, expiresAtMillis: expiresAt.toMillis(), shopName };
 });
 
 export const joinShop = onCall({ region: REGION }, async (request) => {
@@ -251,16 +257,19 @@ export const createWalkInReservation = onCall({ region: REGION }, async (request
   const shopId = requiredText(request.data?.shopId, 'shopId', 100);
   const customerName = requiredText(request.data?.customerName, 'اسم الزبون', 80);
   const customerPhone = typeof request.data?.customerPhone === 'string' ? request.data.customerPhone.trim().slice(0, 24) : '';
-  await assertStaff(shopId, uid);
-
   const shopRef = db.doc('shops/' + shopId);
+  const memberRef = shopRef.collection('members').doc(uid);
   const metaRef = shopRef.collection('meta').doc('queue');
   const reservationRef = shopRef.collection('reservations').doc();
   const publicQueueRef = shopRef.collection('publicQueue').doc(reservationRef.id);
   let queueNumber = 0;
   await db.runTransaction(async (transaction) => {
+    const member = await transaction.get(memberRef);
     const shop = await transaction.get(shopRef);
     const meta = await transaction.get(metaRef);
+    if (!member.exists || !['owner', 'staff'].includes(String(member.data()?.role))) {
+      throw new HttpsError('permission-denied', 'هذه العملية متاحة لطاقم المحل فقط.');
+    }
     if (!shop.exists || shop.data()?.status !== 'open') throw new HttpsError('failed-precondition', 'افتح المحل قبل إضافة زبون للطابور.');
     const queue = readQueueState(shop.data() ?? {}, meta.data() ?? {});
     const { activeCount, sequence, queueCapacity, averageServiceMinutes } = queue;
@@ -383,11 +392,21 @@ export const setShopStatus = onCall({ region: REGION }, async (request) => {
   const shopId = requiredText(request.data?.shopId, 'shopId', 100);
   const status = requiredText(request.data?.status, 'status', 20);
   if (!['open', 'closed'].includes(status)) throw new HttpsError('invalid-argument', 'حالة المحل غير صحيحة.');
-  await assertStaff(shopId, uid);
-  await db.doc('shops/' + shopId).update({
-    status,
-    updatedAt: FieldValue.serverTimestamp(),
-    updatedBy: uid,
+  const shopRef = db.doc('shops/' + shopId);
+  const memberRef = shopRef.collection('members').doc(uid);
+
+  await db.runTransaction(async (transaction) => {
+    const member = await transaction.get(memberRef);
+    const shop = await transaction.get(shopRef);
+    if (!member.exists || !['owner', 'staff'].includes(String(member.data()?.role))) {
+      throw new HttpsError('permission-denied', 'هذه العملية متاحة لطاقم المحل فقط.');
+    }
+    if (!shop.exists) throw new HttpsError('not-found', 'المحل غير موجود.');
+    transaction.update(shopRef, {
+      status,
+      updatedAt: FieldValue.serverTimestamp(),
+      updatedBy: uid,
+    });
   });
   return { success: true, status };
 });

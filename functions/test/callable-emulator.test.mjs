@@ -414,6 +414,28 @@ test('callable backend supports the complete private-invitation and queue lifecy
     );
     await callFunction('setShopStatus', { shopId: shop.shopId, status: 'open' }, barber.idToken);
 
+    // Privileged Functions must re-check membership inside the transaction.
+    await db.doc(`shops/${shop.shopId}/members/${barber.uid}`).delete();
+    await expectFunctionError(
+      'createInvitation',
+      { shopId: shop.shopId },
+      barber.idToken,
+      'PERMISSION_DENIED',
+    );
+    await expectFunctionError(
+      'createWalkInReservation',
+      { shopId: shop.shopId, customerName: 'Revoked Staff Guest', customerPhone: '' },
+      barber.idToken,
+      'PERMISSION_DENIED',
+    );
+    await expectFunctionError(
+      'setShopStatus',
+      { shopId: shop.shopId, status: 'closed' },
+      barber.idToken,
+      'PERMISSION_DENIED',
+    );
+    assert.equal((await db.doc(`shops/${shop.shopId}`).get()).data()?.status, 'open');
+
     const expiredToken = `expired-${randomBytes(12).toString('hex')}`;
     const expiredHash = createHash('sha256').update(expiredToken).digest('hex');
     await db.doc(`invitations/${expiredHash}`).set({
