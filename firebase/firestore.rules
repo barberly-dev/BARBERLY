@@ -92,6 +92,11 @@ service cloud.firestore {
         && reservation.status == 'waiting'
         && reservation.queueNumber is int
         && reservation.queueNumber > 0
+        // A queue increment must accompany creation of this exact reservation.
+        // Reusing an existing waiting reservation would let a client inflate counters.
+        && !exists(reservationPath(shopId, reservationId))
+        && existsAfter(reservationPath(shopId, reservationId))
+        && reservation.queueNumber == request.resource.data.sequence
         && resource.data.sequence is int
         && resource.data.sequence >= 0
         && request.resource.data.sequence is int

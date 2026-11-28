@@ -416,6 +416,21 @@ test('private invitation can be redeemed once and then reserve/cancel atomically
   await assertSucceeds(reserveCustomer());
   await assertSucceeds(getDoc(reservationRef));
 
+  // Reusing an existing waiting reservation must not increment the queue twice.
+  await assertFails(runTransaction(customer, async (tx) => {
+    const queue = await tx.get(queueRef);
+    if (!queue.exists()) throw new Error('missing queue state');
+    tx.update(queueRef, {
+      sequence: 2,
+      activeCount: 2,
+      lastReservationId: reservationRef.id,
+      updatedAt: serverTimestamp(),
+    });
+  }));
+  const queueAfterReplay = await getDoc(queueRef);
+  assert.equal(queueAfterReplay.data()?.sequence, 1);
+  assert.equal(queueAfterReplay.data()?.activeCount, 1);
+
   await assertSucceeds(runTransaction(customer, async (tx) => {
     const reservation = await tx.get(reservationRef);
     const active = await tx.get(activeRef);
