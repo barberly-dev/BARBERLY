@@ -886,3 +886,43 @@ test('customers cannot create an active pointer to a reservation whose shop data
     createdAt: serverTimestamp(),
   }));
 });
+
+
+test('expired private invitations cannot be read or redeemed by customers', async () => {
+  const customerId = 'expired-invite-customer';
+  const shopId = 'expired-invite-shop';
+  const token = 'expired-private-token-0123456789';
+  const customer = signedIn(customerId);
+  const invitationRef = doc(customer, `shops/${shopId}/invitations/${token}`);
+
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const admin = context.firestore();
+    const now = Date.now();
+    await setDoc(doc(admin, `profiles/${customerId}`), profile(customerId));
+    await setDoc(doc(admin, `shops/${shopId}`), {
+      ownerId: 'expired-invite-owner',
+      name: 'Expired Invite Shop',
+      city: 'Oran',
+      status: 'open',
+      queueCapacity: 25,
+      averageServiceMinutes: 20,
+    });
+    await setDoc(doc(admin, `shops/${shopId}/invitations/${token}`), {
+      shopId,
+      shopName: 'Expired Invite Shop',
+      createdBy: 'expired-invite-owner',
+      createdAt: Timestamp.fromMillis(now - 16 * 60 * 1000),
+      expiresAt: Timestamp.fromMillis(now - 1000),
+      used: false,
+    });
+  });
+
+  await assertFails(getDoc(invitationRef));
+  await assertFails(runTransaction(customer, async (tx) => {
+    const profileSnap = await tx.get(doc(customer, `profiles/${customerId}`));
+    const inviteSnap = await tx.get(invitationRef);
+    if (!profileSnap.exists() || !inviteSnap.exists()) {
+      throw new Error('expired invitation should not be redeemable');
+    }
+  }));
+});
