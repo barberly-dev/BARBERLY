@@ -1,57 +1,45 @@
 name: Deploy BARBERLY Admin Dashboard
 
 on:
-  # One-time production deployment from the reviewed work branch; remove this
-  # push trigger after the live deployment has been verified.
-  push:
-    branches: [work/2.0.0-release-hardening]
-    paths:
-      - 'admin/**'
-      - 'firebase.json'
-  workflow_dispatch:
-    inputs:
-      deploy_live:
-        description: "Explicitly authorize deployment to Firebase Hosting live"
-        required: true
-        type: boolean
-        default: false
+  workflow_run:
+    workflows: ["BARBERLY Admin Dashboard CI"]
+    types: [completed]
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
-  group: barberly-admin-hosting-work-branch
+  group: barberly-admin-hosting-live
   cancel-in-progress: true
 
 jobs:
-  build-and-deploy:
-    if: ${{ github.event_name == 'push' || inputs.deploy_live == true }}
-    name: Build and deploy admin dashboard
+  deploy:
+    name: Deploy only after admin CI succeeds on main
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event == 'push' }}
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: Check out the exact tested commit
         uses: actions/checkout@v5
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v5
         with:
-          node-version: "24"
+          ref: ${{ github.event.workflow_run.head_sha }}
 
-      - name: Install dashboard dependencies
-        working-directory: admin
-        run: npm install --no-audit --no-fund
+      - name: Download the validated dashboard bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: barberly-admin-dashboard-dist
+          path: admin/dist/
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ github.event.workflow_run.id }}
 
-      - name: Build dashboard
-        working-directory: admin
-        run: npm run build
-
-      - name: Verify production output
+      - name: Verify tested production output
         run: test -s admin/dist/index.html
 
       - name: Deploy to Firebase Hosting
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
-          firebaseServiceAccount: "${{ secrets.FIREBASE_SERVICE_ACCOUNT_BARBERLY_1F089 }}"
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_BARBERLY_1F089 }}
           projectId: barberly-1f089
           channelId: live
           entryPoint: .
