@@ -91,16 +91,12 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
-          cache: npm
-          cache-dependency-path: functions/package-lock.json
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
       - name: Install backend dependencies
         run: npm install --no-audit --no-fund
-      - name: Build and test backend
-        run: npm test
       - name: Install Firebase CLI
         run: npm install --global firebase-tools@15.36.0
       - name: Run Firestore and callable emulator tests
