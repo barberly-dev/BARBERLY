@@ -1,23 +1,35 @@
 # BARBERLY Android updates
 
-## Public update channel
+## Official update channel
 
-The in-app updater reads public JSON manifests from the separate public repository
-[`boufatis-school-pass/BARBERLY-Updates`](https://github.com/boufatis-school-pass/BARBERLY-Updates):
+The official public update repository is
+[`barberly-dev/BARBERLY-Updates`](https://github.com/barberly-dev/BARBERLY-Updates).
 
-- Barber: `https://raw.githubusercontent.com/boufatis-school-pass/BARBERLY-Updates/main/barber.json`
-- Customer: `https://raw.githubusercontent.com/boufatis-school-pass/BARBERLY-Updates/main/customer.json`
+The in-app updater reads these public JSON manifests:
 
-The client adds a unique cache-busting query parameter to each manifest request and makes a fresh HTTPS request, validates the JSON fields, checks the Android
-package ID, compares the version/build number, downloads the APK, and verifies its SHA-256
+- Barber: `https://raw.githubusercontent.com/barberly-dev/BARBERLY-Updates/main/barber.json`
+- Customer: `https://raw.githubusercontent.com/barberly-dev/BARBERLY-Updates/main/customer.json`
+
+The client performs a fresh HTTPS manifest request, validates the JSON fields and Android
+package ID, compares version/build numbers, downloads the APK, and verifies its SHA-256
 before opening Android's package installer. A malformed manifest, wrong package ID,
 non-HTTPS download link, oversized APK, or checksum mismatch stops installation.
 
-The latest published release is `1.1.4` (build `8`). BARBERLY `2.0.0` is the next release candidate
-(build `9`). Do not change either public manifest until both exact release APKs have been built,
-signed with the existing production certificate, uploaded, downloaded again for verification,
-and their SHA-256 checksums have been calculated from those exact binaries. Never publish a
-placeholder URL or a fabricated checksum.
+## Current release status
+
+The app source candidate is `2.0.0+9` for both applications. This is a source candidate,
+not a published or verified release.
+
+The new update repository was empty at the time this branch was checked. It currently has
+no verified baseline APKs, release assets, or manifests. Do not enable either manifest,
+create a public release/tag, or claim that in-app updating is ready until the exact APKs
+and their signing compatibility have been verified.
+
+Existing installations are reported to be on `1.1.4+8`. For a safe in-place update,
+the 2.0.0 APKs must use the same signing certificate as the APKs already installed on
+customers' and barbers' devices. The publishing workflow therefore checks the previous
+release assets in the official update repository before it will publish. That check will
+fail safely until the verified 1.1.4 baseline APKs are present in that repository.
 
 ## Manifest schema
 
@@ -27,9 +39,9 @@ An enabled manifest uses this shape:
 {
   "enabled": true,
   "applicationId": "com.barberly.barberly_barber",
-  "version": "1.2.0",
-  "buildNumber": 5,
-  "minimumSupportedBuildNumber": 4,
+  "version": "2.0.0",
+  "buildNumber": 9,
+  "minimumSupportedBuildNumber": 0,
   "downloadUrl": "https://PUBLIC-HOST/barberly-barber.apk",
   "sha256": "64-character-lowercase-sha256-of-the-exact-apk",
   "releaseNotes": "تحسينات وإصلاحات عامة."
@@ -37,56 +49,39 @@ An enabled manifest uses this shape:
 ```
 
 The customer manifest uses `customer` and
-`com.barberly.barberly_customer`, with its own APK URL and SHA-256. The public repository
-contains a JSON Schema and a GitHub Actions workflow that validates both manifests on
-changes. The manifest must remain disabled until its APK is publicly available and checked.
+`com.barberly.barberly_customer`, with its own APK URL and SHA-256. Never publish a
+placeholder URL or fabricated checksum. Manifests must remain disabled until the exact
+signed APKs are publicly available and independently checked.
 
-## Important migration detail
+## Workflow safety
 
-Older installed app builds used Firestore documents `appUpdates/barber` and
-`appUpdates/customer`. Those older clients do not know about the public GitHub manifests.
-Only a build containing the new public-manifest updater can use this channel. Therefore
-the first transition to that build must be installed through an already-working update
-route or as a one-time manual APK installation. Do not claim old installations are migrated
-until this transition has been tested on a device.
+`.github/workflows/publish-android-update.yml` is manual-only. Its
+`publish_release` input defaults to `false`; the publishing job is skipped unless an
+operator explicitly opts in. A normal push does not create a release or tag. The build
+workflow can produce temporary CI artifacts, but those are not public download links.
 
-## Publishing a release
+The live Firebase Hosting workflow is also manual-only. Its `deploy_live` input defaults
+to `false`, and the deployment job requires an explicit opt-in. Do not dispatch it with
+`deploy_live=true` without separate authorization.
 
-1. Set the same semantic version and a strictly higher Android build number in both app pubspec files (`2.0.0` uses build `9` after `1.1.4+8`).
-2. Build the universal release APK for each application.
-3. Upload each APK to a stable public HTTPS host that provides direct binary downloads.
-4. Calculate SHA-256 from the exact uploaded APK and verify the direct URL downloads that
-   exact file.
-5. Update only the matching app manifest and set `enabled: true`.
-6. Test the update from an already-installed previous build on Android before announcing it.
+The Android signing secrets and Firebase build variables are required for the Android
+build. The update workflow also requires `BARBERLY_UPDATES_TOKEN` with Contents read/write
+access to the official update repository. Never place secret values in source files.
 
-The source repository is private. Its workflow artifacts are temporary and private; do not
-put those artifact URLs into a public manifest. The workflow
-`.github/workflows/publish-android-update.yml` is triggered only by manual dispatch; pushes
-to any branch do not start a release build or publish anything. A manual run performs the
-Flutter checks, app tests, backend/security tests, APK builds and signature checks. The
-`publish_release` input defaults to `false`, so the publish job is skipped unless the operator
-explicitly sets it to `true` when dispatching. Only after both APKs pass package-ID and
-shared-certificate validation does that opted-in job create the versioned GitHub Release/tag
-in BARBERLY-Updates, calculate SHA-256 from the exact binaries, verify public downloads, and
-commit both enabled manifests there. Configure the `BARBERLY_UPDATES_TOKEN`
-repository secret in BARBERLY with a fine-grained token limited to BARBERLY-Updates and
-Contents read/write permission. The existing four Android signing secrets and Firebase
-Actions variables are also required. A failed build or signature check stops publication
-before the public manifests are changed.
+## Legacy updater transition
 
-## Firestore
-
-Firestore update documents are no longer the metadata source in the new updater. This avoids
-requiring an administrator credential to publish public metadata. Firestore security rules
-must remain restrictive; do not enable client-side writes to `appUpdates`.
+Older installed app builds may use Firestore documents
+`appUpdates/barber` and `appUpdates/customer`. Those builds do not automatically know
+about the public GitHub manifest channel. The first transition to a build containing the
+new updater must be tested on physical devices; do not claim migration is complete until
+that test succeeds.
 
 ## Android installation and signing
 
-Android shows its own package-installer confirmation; a regular app cannot silently install
-or replace itself. Every update must retain the exact Android application ID and the signing
+Android displays its own package-installer confirmation; the app does not silently install
+or replace itself. Every update must retain the exact Android application ID and signing
 certificate used by the installed copy. If the signing certificate changes, Android rejects
 an in-place update and a one-time uninstall/reinstall may be required.
 
-CI previously built both apps and verified that they share the configured signing certificate.
-That check does not publish APKs or prove an update works on a physical device.
+Firestore security rules must remain restrictive. Do not enable client-side writes to
+`appUpdates` merely to publish update metadata.
