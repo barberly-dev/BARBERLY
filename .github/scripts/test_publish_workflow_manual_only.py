@@ -10,11 +10,11 @@ WORKFLOW = (
 
 
 class PublishWorkflowSafetyTests(unittest.TestCase):
-    def test_only_release_branch_pushes_or_manual_dispatch_are_allowed(self):
+    def test_only_approved_candidate_branches_or_manual_dispatch_are_allowed(self):
         source = WORKFLOW.read_text(encoding="utf-8")
         triggers = source.split("\npermissions:", maxsplit=1)[0]
 
-        self.assertIn("  push:\n    branches: [work/2.0.0-release-hardening]", triggers)
+        self.assertIn("  push:\n    branches: [work/2.0.0-release-hardening, work/2.0.0-first-professional-candidate]", triggers)
         self.assertIn("  workflow_dispatch:\n    inputs:", triggers)
         self.assertNotIn("\n  schedule:", triggers)
         self.assertNotIn("\n  pull_request:", triggers)
