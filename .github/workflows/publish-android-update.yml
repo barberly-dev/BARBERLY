@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build and sign ${{ matrix.app }} APK
+    name: Build ${{ matrix.app }} APK
     runs-on: ubuntu-latest
     timeout-minutes: 50
     strategy:
@@ -167,7 +167,7 @@ jobs:
           "$APKSIGNER" verify --print-certs "$APK"
           sha256sum "$APK"
 
-      - name: Upload signed APK
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: barberly-apk-${{ matrix.app }}
