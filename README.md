@@ -33,7 +33,7 @@ GitHub Actions validates Dart formatter parsing without modifying source, runs F
 
 ## In-app Android updates
 
-Both apps read public JSON release manifests from `boufatis-school-pass/BARBERLY-Updates`,
+Both apps read public JSON release manifests from `barberly-dev/BARBERLY-Updates`,
 validate the application ID and version, download over HTTPS, verify the APK SHA-256,
 then open Android's installer for explicit confirmation. Manifest requests use cache-busting
 to avoid stale CDN copies. See `docs/APP_UPDATES.md` for the publishing and device-test process.
