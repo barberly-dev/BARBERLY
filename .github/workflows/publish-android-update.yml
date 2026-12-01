@@ -330,7 +330,7 @@ jobs:
           "$APKSIGNER" verify --verbose "$BASELINE/barberly-customer.apk"
           BARBER_CERT="$("$APKSIGNER" verify --print-certs release-output/barberly-barber.apk | sed -n 's/.*SHA-256 digest: //p' | head -n1 | tr -d ': ' | tr '[:lower:]' '[:upper:]')"
           BASE_BARBER_CERT="$("$APKSIGNER" verify --print-certs "$BASELINE/barberly-barber.apk" | sed -n 's/.*SHA-256 digest: //p' | head -n1 | tr -d ': ' | tr '[:lower:]' '[:upper:]')"
-          CUSTOMER_CERT="$("$APKSIGNER" verify --print-certs release-output/barberly-customer.apk | sed -n 's/.*SHA-256 digest: //p' | head -n1 | tr -d ': ' | tr '[:upper:]' '[:upper:]')"
+          CUSTOMER_CERT="$("$APKSIGNER" verify --print-certs release-output/barberly-customer.apk | sed -n 's/.*SHA-256 digest: //p' | head -n1 | tr -d ': ' | tr '[:lower:]' '[:upper:]')"
           BASE_CUSTOMER_CERT="$("$APKSIGNER" verify --print-certs "$BASELINE/barberly-customer.apk" | sed -n 's/.*SHA-256 digest: //p' | head -n1 | tr -d ': ' | tr '[:lower:]' '[:upper:]')"
           test -n "$BARBER_CERT" && test -n "$BASE_BARBER_CERT" && test -n "$CUSTOMER_CERT" && test -n "$BASE_CUSTOMER_CERT"
           test "$BARBER_CERT" = "$BASE_BARBER_CERT" || { echo "::error::Barber APK signing certificate does not match original V1.1.4."; exit 1; }
