@@ -38,3 +38,10 @@ jobs:
         run: npm run build
       - name: Verify generated bundle
         run: test -s dist/index.html
+      - name: Upload validated dashboard bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: barberly-admin-dashboard-dist
+          path: admin/dist/
+          if-no-files-found: error
+          retention-days: 7
