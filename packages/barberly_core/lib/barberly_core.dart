@@ -2149,9 +2149,6 @@ class _QueueTab extends StatelessWidget {
               : 'المحل متوقف مؤقتاً عن استقبال الحجوزات',
           status: open ? 'مفتوح' : 'مغلق',
           isOpen: open),
-      const SizedBox(height: 18),
-      const _HaircutGallery(),
-      const SizedBox(height: 18),
       Row(children: [
         Expanded(
             child: _MetricCard(
@@ -2930,24 +2927,28 @@ class _MetricCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 15),
+    constraints: const BoxConstraints(minHeight: 82),
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
     decoration: BoxDecoration(
       color: Colors.white,
-      borderRadius: BorderRadius.circular(21),
-      border: Border.all(color: _line),
+      borderRadius: BorderRadius.circular(23),
+      border: Border.all(color: const Color(0xFFD5DFF0), width: 1.2),
+      boxShadow: const [
+        BoxShadow(color: Color(0x0A172033), blurRadius: 12, offset: Offset(0, 4)),
+      ],
     ),
     child: Row(
       children: [
         Container(
-          width: 42,
-          height: 42,
+          width: 44,
+          height: 44,
           decoration: BoxDecoration(
-            color: const Color(0xFFF0F5EC),
-            borderRadius: BorderRadius.circular(14),
+            color: const Color(0xFFEAF0FF),
+            borderRadius: BorderRadius.circular(15),
           ),
-          child: Icon(icon, color: const Color(0xFF315D4F), size: 21),
+          child: Icon(icon, color: const Color(0xFF2855F5), size: 22),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 11),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -2957,12 +2958,12 @@ class _MetricCard extends StatelessWidget {
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerRight,
                 child: Text(value, style: const TextStyle(
-                  color: _ink, fontSize: 21, fontWeight: FontWeight.w900, height: 1.1,
+                  color: _ink, fontSize: 24, fontWeight: FontWeight.w900, height: 1.08,
                 )),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 5),
               Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: _muted, fontSize: 10, fontWeight: FontWeight.w700)),
+                style: const TextStyle(color: Color(0xFF4F5D75), fontSize: 12, fontWeight: FontWeight.w800)),
             ],
           ),
         ),
