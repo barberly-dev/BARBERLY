@@ -55,15 +55,17 @@ signed APKs are publicly available and independently checked.
 
 ## Workflow safety
 
-`.github/workflows/publish-android-update.yml` is manual-only. Its
-`publish_release` input defaults to `false`; the publishing job is skipped unless an
-operator explicitly opts in. A normal push does not create a release or tag. The build
-workflow can produce temporary CI artifacts, but those are not public download links.
+`.github/workflows/publish-android-update.yml` can build temporary test APK artifacts when
+changes are pushed to the protected work branch. These artifacts use debug signing when the
+release keystore is unavailable and are not suitable for updating existing installations.
+The workflow also supports manual dispatch; `publish_release` defaults to `false`, and
+public release/tag/manifest publication is skipped unless an operator explicitly opts in.
+Temporary workflow artifacts are not public download links.
 
 The live Firebase Hosting workflow runs only after the dashboard CI succeeds on a push to
-`main`. It deploys the exact bundle produced by that successful CI run; pull requests and
-work-branch pushes never deploy to live. The deployment requires the protected
-`FIREBASE_SERVICE_ACCOUNT_BARBERLY_1F089` secret.
+`main` or `release/2.0.0-integrated`. It deploys the exact bundle produced by that successful
+CI run; pull requests and work-branch pushes never deploy to live. The deployment requires
+the protected `FIREBASE_SERVICE_ACCOUNT_BARBERLY_1F089` secret.
 
 The Android release keystore secrets are optional for test-only artifacts; when absent,
 Flutter uses its debug signing key and the APK must not be used to update an existing
