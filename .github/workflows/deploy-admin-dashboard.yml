@@ -1,6 +1,13 @@
 name: Deploy BARBERLY Admin Dashboard
 
 on:
+  # One-time production deployment from the reviewed work branch; remove this
+  # push trigger after the live deployment has been verified.
+  push:
+    branches: [work/2.0.0-release-hardening]
+    paths:
+      - 'admin/**'
+      - 'firebase.json'
   workflow_dispatch:
     inputs:
       deploy_live:
@@ -18,7 +25,7 @@ concurrency:
 
 jobs:
   build-and-deploy:
-    if: ${{ inputs.deploy_live == true }}
+    if: ${{ github.event_name == 'push' || inputs.deploy_live == true }}
     name: Build and deploy admin dashboard
     runs-on: ubuntu-latest
     steps:
