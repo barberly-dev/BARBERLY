@@ -262,7 +262,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p previous-release
-          gh release download V1.1.4 --repo boufatis-school-pass/BARBERLY-Updates \
+          gh release download V1.1.4 --repo barberly-dev/BARBERLY-Updates \
             --pattern "barberly-barber.apk" --pattern "barberly-customer.apk" \
             --dir previous-release
           SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
@@ -294,7 +294,7 @@ jobs:
       - name: Checkout public update channel
         uses: actions/checkout@v5
         with:
-          repository: boufatis-school-pass/BARBERLY-Updates
+          repository: barberly-dev/BARBERLY-Updates
           token: ${{ secrets.BARBERLY_UPDATES_TOKEN }}
           path: updates
           persist-credentials: true
@@ -307,9 +307,9 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$GH_TOKEN" || { echo "::error::BARBERLY_UPDATES_TOKEN is required."; exit 1; }
-          if gh release view "$RELEASE_TAG" --repo boufatis-school-pass/BARBERLY-Updates >/dev/null 2>&1; then
+          if gh release view "$RELEASE_TAG" --repo barberly-dev/BARBERLY-Updates >/dev/null 2>&1; then
             mkdir -p /tmp/existing-release
-            gh release download "$RELEASE_TAG" --repo boufatis-school-pass/BARBERLY-Updates \
+            gh release download "$RELEASE_TAG" --repo barberly-dev/BARBERLY-Updates \
               --pattern "barberly-barber.apk" --pattern "barberly-customer.apk" --dir /tmp/existing-release
             test -s /tmp/existing-release/barberly-barber.apk
             test -s /tmp/existing-release/barberly-customer.apk
@@ -320,12 +320,12 @@ jobs:
             gh release create "$RELEASE_TAG" \
               release-output/barberly-barber.apk \
               release-output/barberly-customer.apk \
-              --repo boufatis-school-pass/BARBERLY-Updates \
+              --repo barberly-dev/BARBERLY-Updates \
               --title "BARBERLY $RELEASE_VERSION" \
               --notes "BARBERLY Android release $RELEASE_VERSION. Signed APKs; SHA-256 verified by CI."
           fi
           for APK_NAME in barberly-barber.apk barberly-customer.apk; do
-            ASSET_URL="$(gh release view "$RELEASE_TAG" --repo boufatis-school-pass/BARBERLY-Updates --json assets --jq ".assets[] | select(.name == \"$APK_NAME\") | .url")"
+            ASSET_URL="$(gh release view "$RELEASE_TAG" --repo barberly-dev/BARBERLY-Updates --json assets --jq ".assets[] | select(.name == \"$APK_NAME\") | .url")"
             test -n "$ASSET_URL"
             curl --fail --location --silent --show-error "$ASSET_URL" --output /dev/null
           done
@@ -340,8 +340,8 @@ jobs:
         working-directory: updates
         run: |
           set -euo pipefail
-          BARBER_URL="https://github.com/boufatis-school-pass/BARBERLY-Updates/releases/download/$RELEASE_TAG/barberly-barber.apk"
-          CUSTOMER_URL="https://github.com/boufatis-school-pass/BARBERLY-Updates/releases/download/$RELEASE_TAG/barberly-customer.apk"
+          BARBER_URL="https://github.com/barberly-dev/BARBERLY-Updates/releases/download/$RELEASE_TAG/barberly-barber.apk"
+          CUSTOMER_URL="https://github.com/barberly-dev/BARBERLY-Updates/releases/download/$RELEASE_TAG/barberly-customer.apk"
           python3 - "$RELEASE_VERSION" "$RELEASE_BUILD" "$BARBER_URL" "$BARBER_SHA" "$CUSTOMER_URL" "$CUSTOMER_SHA" <<'PY'
           import json, pathlib, sys
           version, build, barber_url, barber_sha, customer_url, customer_sha = sys.argv[1:]
