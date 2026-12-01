@@ -111,11 +111,12 @@ jobs:
         shell: bash
         env:
           APP: ${{ matrix.app }}
-          FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY || secrets.FIREBASE_API_KEY }}
-          FIREBASE_MESSAGING_SENDER_ID: ${{ vars.FIREBASE_MESSAGING_SENDER_ID || secrets.FIREBASE_MESSAGING_SENDER_ID }}
-          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID || secrets.FIREBASE_PROJECT_ID }}
-          FIREBASE_BARBER_APP_ID: ${{ vars.FIREBASE_BARBER_APP_ID || secrets.FIREBASE_BARBER_APP_ID }}
-          FIREBASE_CUSTOMER_APP_ID: ${{ vars.FIREBASE_CUSTOMER_APP_ID || secrets.FIREBASE_CUSTOMER_APP_ID }}
+          # Firebase client configuration is public app metadata, not a private secret.
+          FIREBASE_API_KEY: "AIzaSyAqwf_eAxQTXyi2_SIyRQmZW6F4-bo9QlA"
+          FIREBASE_MESSAGING_SENDER_ID: "244303330603"
+          FIREBASE_PROJECT_ID: "barberly-1f089"
+          FIREBASE_BARBER_APP_ID: "1:244303330603:android:2d94b51c3567c8184d196e"
+          FIREBASE_CUSTOMER_APP_ID: "1:244303330603:android:fc89f68b69e7ccbc4d196e"
         run: |
           set -euo pipefail
           test -n "$FIREBASE_API_KEY" || { echo "::error::FIREBASE_API_KEY is missing."; exit 1; }
