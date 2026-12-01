@@ -102,11 +102,9 @@ jobs:
           APP: ${{ matrix.app }}
         run: |
           set -euo pipefail
-          test -n "$ANDROID_KEYSTORE_BASE64" || { echo "::error::Android signing secrets are missing."; exit 1; }
-          test -n "$ANDROID_KEYSTORE_PASSWORD"
-          test -n "$ANDROID_KEY_ALIAS"
-          test -n "$ANDROID_KEY_PASSWORD"
           cd "apps/$APP"
+          # Without the protected release keystore, configure-android-signing.py
+          # deliberately leaves Flutter's debug signing in place for test-only APKs.
           python3 ../../.github/scripts/configure-android-signing.py
 
       - name: Analyze, test and build APK
@@ -206,6 +204,19 @@ jobs:
     needs: [build, backend]
     timeout-minutes: 20
     steps:
+      - name: Require protected Android release signing secrets
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$ANDROID_KEYSTORE_BASE64" || { echo "::error::Production publishing is blocked: Android release keystore secrets are not configured."; exit 1; }
+          test -n "$ANDROID_KEYSTORE_PASSWORD"
+          test -n "$ANDROID_KEY_ALIAS"
+          test -n "$ANDROID_KEY_PASSWORD"
+
       - name: Checkout BARBERLY source
         uses: actions/checkout@v5
 
