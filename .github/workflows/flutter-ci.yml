@@ -57,27 +57,14 @@ jobs:
         run: flutter analyze
       - name: Run app tests
         run: flutter test --reporter expanded
-
-  shared-core:
-    name: Validate shared Flutter core
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    defaults:
-      run:
-        working-directory: apps/customer
-    steps:
-      - uses: actions/checkout@v5
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.38.5'
-          channel: stable
-          cache: true
-      - name: Resolve dependencies
-        run: flutter pub get
-      - name: Analyze shared core
-        run: flutter analyze ../../packages/barberly_core
-      - name: Run shared core tests
-        run: flutter test ../../packages/barberly_core/test --reporter expanded
+      - name: Validate shared core
+        if: matrix.app == 'customer'
+        working-directory: packages/barberly_core
+        run: |
+          flutter pub get
+          dart format --output=none lib test
+          flutter analyze
+          flutter test --reporter expanded
 
   backend:
     name: Validate backend and Firestore security
@@ -97,7 +84,9 @@ jobs:
           java-version: '21'
       - name: Install backend dependencies
         run: npm install --no-audit --no-fund
+      - name: Build Functions before emulator startup
+        run: npm run build
       - name: Install Firebase CLI
         run: npm install --global firebase-tools@15.36.0
       - name: Run Firestore and callable emulator tests
-        run: firebase --config ../firebase.json emulators:exec --only auth,firestore,functions --project demo-barberly-rules "npm test"
+        run: firebase --config ../firebase.json emulators:exec --only auth,firestore,functions --project demo-barberly-rules "node --test --test-concurrency=1 test/queue.test.cjs test/firestore-rules.test.mjs test/admin-access.test.mjs test/callable-emulator.test.mjs"
