@@ -1,4 +1,4 @@
-name: Flutter CI
+name: BARBERLY Validation CI
 
 on:
   push:
@@ -25,197 +25,49 @@ on:
 permissions:
   contents: read
 
-# Keep each commit's build independent so a newer push cannot terminate a running APK build.
+# Cancel obsolete validation runs on the same branch to avoid wasting runner minutes.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.sha }}
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  customer:
-    name: Customer release APK
+  app-validation:
+    name: Validate ${{ matrix.app }} app
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    outputs:
-      certificate_sha256: ${{ steps.verify-signature.outputs.certificate_sha256 }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [barber, customer]
     defaults:
       run:
-        working-directory: apps/customer
+        working-directory: apps/${{ matrix.app }}
     steps:
       - uses: actions/checkout@v5
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.38.5'
+          channel: stable
           cache: true
-      - name: Test Android desugaring configuration helper
-        run: python3 -m unittest discover -s ../../.github/scripts -p 'test_*.py' -v
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '17'
-      - name: Configure Java and Android scanner size
-        run: |
-          flutter config --jdk-dir "$JAVA_HOME"
-          flutter create --platforms=android --org com.barberly --project-name barberly_customer .
-          python3 ../../.github/scripts/enable_android_desugaring.py android/app
-          echo "dev.steenbakker.mobile_scanner.useUnbundled=true" >> android/gradle.properties
-          python3 ../../.github/scripts/generate-notification-sound.py android/app/src/main/res/raw/barber_call.wav
-          python3 ../../.github/scripts/configure_apk_installer.py android/app/src/main/AndroidManifest.xml
-      - name: Configure optional stable release signing
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: python3 ../../.github/scripts/configure-android-signing.py
       - name: Resolve dependencies
         run: flutter pub get
-      - name: Validate Dart formatter parsing
-        run: dart format --output=none lib test ../../packages/barberly_core/lib ../../packages/barberly_core/test
-      - name: Analyze customer app
+      - name: Validate Dart formatting
+        run: dart format --output=none lib test
+      - name: Analyze app
         run: flutter analyze
-      - name: Run customer tests
+      - name: Run app tests
         run: flutter test --reporter expanded
-      - name: Run shared core tests
-        run: flutter test ../../packages/barberly_core/test --reporter expanded
-      - name: Build optimized release APKs
-        env:
-          FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
-          FIREBASE_MESSAGING_SENDER_ID: ${{ vars.FIREBASE_MESSAGING_SENDER_ID }}
-          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
-          FIREBASE_CUSTOMER_APP_ID: ${{ vars.FIREBASE_CUSTOMER_APP_ID }}
+      - name: Validate shared core
+        if: matrix.app == 'customer'
+        working-directory: packages/barberly_core
         run: |
-          flutter build apk --release --tree-shake-icons \
-            --dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY" \
-            --dart-define=FIREBASE_MESSAGING_SENDER_ID="$FIREBASE_MESSAGING_SENDER_ID" \
-            --dart-define=FIREBASE_PROJECT_ID="${FIREBASE_PROJECT_ID:-barberly-1f089}" \
-            --dart-define=FIREBASE_CUSTOMER_APP_ID="$FIREBASE_CUSTOMER_APP_ID"
-      - name: Verify customer APK signature
-        id: verify-signature
-        shell: bash
-        run: |
-          set -euo pipefail
-          APK="build/app/outputs/flutter-apk/app-release.apk"
-          test -s "$APK"
-          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
-          APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner -print | sort -V | tail -n 1)"
-          test -n "$APKSIGNER"
-          VERIFY_OUTPUT="$("$APKSIGNER" verify --verbose --print-certs "$APK")"
-          printf '%s\n' "$VERIFY_OUTPUT"
-          CERT="$(printf '%s\n' "$VERIFY_OUTPUT" | awk -F'certificate SHA-256 digest: ' '/certificate SHA-256 digest:/ {print $2; exit}' | tr -d ' :[:space:]' | tr '[:lower:]' '[:upper:]')"
-          if [[ ! "$CERT" =~ ^[A-F0-9]{64}$ ]]; then
-            echo "::error::Could not read a valid APK signing certificate fingerprint."
-            exit 1
-          fi
-          echo "certificate_sha256=$CERT" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: barberly-customer-release-apks
-          path: apps/customer/build/app/outputs/flutter-apk/*.apk
-          if-no-files-found: error
-          retention-days: 14
+          flutter pub get
+          dart format --output=none lib test
+          flutter analyze
+          flutter test --reporter expanded
 
-  barber:
-    name: Barber release APK
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    outputs:
-      certificate_sha256: ${{ steps.verify-signature.outputs.certificate_sha256 }}
-    defaults:
-      run:
-        working-directory: apps/barber
-    steps:
-      - uses: actions/checkout@v5
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.38.5'
-          cache: true
-      - name: Test Android desugaring configuration helper
-        run: python3 -m unittest discover -s ../../.github/scripts -p 'test_*.py' -v
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '17'
-      - name: Configure Java
-        run: |
-          flutter config --jdk-dir "$JAVA_HOME"
-          flutter create --platforms=android --org com.barberly --project-name barberly_barber .
-          python3 ../../.github/scripts/enable_android_desugaring.py android/app
-          python3 ../../.github/scripts/generate-notification-sound.py android/app/src/main/res/raw/barber_call.wav
-          python3 ../../.github/scripts/configure_apk_installer.py android/app/src/main/AndroidManifest.xml
-      - name: Configure optional stable release signing
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: python3 ../../.github/scripts/configure-android-signing.py
-      - name: Resolve dependencies
-        run: flutter pub get
-      - name: Validate Dart formatter parsing
-        run: dart format --output=none lib test ../../packages/barberly_core/lib
-      - name: Analyze barber app
-        run: flutter analyze
-      - name: Run barber tests
-        run: flutter test --reporter expanded
-      - name: Build optimized release APKs
-        env:
-          FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
-          FIREBASE_MESSAGING_SENDER_ID: ${{ vars.FIREBASE_MESSAGING_SENDER_ID }}
-          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
-          FIREBASE_BARBER_APP_ID: ${{ vars.FIREBASE_BARBER_APP_ID }}
-        run: |
-          flutter build apk --release --tree-shake-icons \
-            --dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY" \
-            --dart-define=FIREBASE_MESSAGING_SENDER_ID="$FIREBASE_MESSAGING_SENDER_ID" \
-            --dart-define=FIREBASE_PROJECT_ID="${FIREBASE_PROJECT_ID:-barberly-1f089}" \
-            --dart-define=FIREBASE_BARBER_APP_ID="$FIREBASE_BARBER_APP_ID"
-      - name: Verify barber APK signature
-        id: verify-signature
-        shell: bash
-        run: |
-          set -euo pipefail
-          APK="build/app/outputs/flutter-apk/app-release.apk"
-          test -s "$APK"
-          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
-          APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner -print | sort -V | tail -n 1)"
-          test -n "$APKSIGNER"
-          VERIFY_OUTPUT="$("$APKSIGNER" verify --verbose --print-certs "$APK")"
-          printf '%s\n' "$VERIFY_OUTPUT"
-          CERT="$(printf '%s\n' "$VERIFY_OUTPUT" | awk -F'certificate SHA-256 digest: ' '/certificate SHA-256 digest:/ {print $2; exit}' | tr -d ' :[:space:]' | tr '[:lower:]' '[:upper:]')"
-          if [[ ! "$CERT" =~ ^[A-F0-9]{64}$ ]]; then
-            echo "::error::Could not read a valid APK signing certificate fingerprint."
-            exit 1
-          fi
-          echo "certificate_sha256=$CERT" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: barberly-barber-release-apks
-          path: apps/barber/build/app/outputs/flutter-apk/*.apk
-          if-no-files-found: error
-          retention-days: 14
-
-  verify-release-signatures:
-    name: Verify both apps share the same release signing key
-    runs-on: ubuntu-latest
-    needs: [customer, barber]
-    steps:
-      - name: Compare APK signing certificate fingerprints
-        env:
-          CUSTOMER_CERT_SHA256: ${{ needs.customer.outputs.certificate_sha256 }}
-          BARBER_CERT_SHA256: ${{ needs.barber.outputs.certificate_sha256 }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -n "$CUSTOMER_CERT_SHA256"
-          test -n "$BARBER_CERT_SHA256"
-          if [[ "$CUSTOMER_CERT_SHA256" != "$BARBER_CERT_SHA256" ]]; then
-            echo "::error::Customer and barber APKs were signed with different certificates."
-            exit 1
-          fi
-          echo "Both APKs use the same release signing certificate: $CUSTOMER_CERT_SHA256"
-
-  functions:
-    name: Backend and Firestore security tests
+  backend:
+    name: Validate backend and Firestore security
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -230,7 +82,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - run: npm install
-      - run: npm run build
-      - run: npm install --global firebase-tools@15.36.0
-      - run: firebase --config ../firebase.json emulators:exec --only auth,firestore,functions --project demo-barberly-rules "npm test"
+      - name: Install backend dependencies
+        run: npm install --no-audit --no-fund
+      - name: Build Functions before emulator startup
+        run: npm run build
+      - name: Install Firebase CLI
+        run: npm install --global firebase-tools@15.36.0
+      - name: Run Firestore and callable emulator tests
+        run: firebase --config ../firebase.json emulators:exec --only auth,firestore,functions --project demo-barberly-rules "node --test --test-concurrency=1 test/queue.test.cjs test/firestore-rules.test.mjs test/admin-access.test.mjs test/callable-emulator.test.mjs"

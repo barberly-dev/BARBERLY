@@ -1,8 +1,16 @@
 name: Publish BARBERLY Android update
 
 on:
-  # Builds are always manual. Publishing (and creating a versioned release/tag)
-  # requires an explicit opt-in when dispatching the workflow.
+  # Build temporary test APK artifacts from this work branch only.
+  # Public release/tag/manifests remain manual and explicitly gated.
+  push:
+    branches: [work/2.0.0-release-hardening]
+    paths:
+      - 'apps/**'
+      - 'packages/**'
+      - 'functions/**'
+      - '.github/scripts/**'
+      - '.github/workflows/publish-android-update.yml'
   workflow_dispatch:
     inputs:
       publish_release:
@@ -16,11 +24,11 @@ permissions:
 
 concurrency:
   group: barberly-android-release
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build:
-    name: Build and sign ${{ matrix.app }} APK
+    name: Build ${{ matrix.app }} APK
     runs-on: ubuntu-latest
     timeout-minutes: 50
     strategy:
@@ -100,22 +108,21 @@ jobs:
           APP: ${{ matrix.app }}
         run: |
           set -euo pipefail
-          test -n "$ANDROID_KEYSTORE_BASE64" || { echo "::error::Android signing secrets are missing."; exit 1; }
-          test -n "$ANDROID_KEYSTORE_PASSWORD"
-          test -n "$ANDROID_KEY_ALIAS"
-          test -n "$ANDROID_KEY_PASSWORD"
           cd "apps/$APP"
+          # Without the protected release keystore, configure-android-signing.py
+          # deliberately leaves Flutter's debug signing in place for test-only APKs.
           python3 ../../.github/scripts/configure-android-signing.py
 
       - name: Analyze, test and build APK
         shell: bash
         env:
           APP: ${{ matrix.app }}
-          FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY || secrets.FIREBASE_API_KEY }}
-          FIREBASE_MESSAGING_SENDER_ID: ${{ vars.FIREBASE_MESSAGING_SENDER_ID || secrets.FIREBASE_MESSAGING_SENDER_ID }}
-          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID || secrets.FIREBASE_PROJECT_ID }}
-          FIREBASE_BARBER_APP_ID: ${{ vars.FIREBASE_BARBER_APP_ID || secrets.FIREBASE_BARBER_APP_ID }}
-          FIREBASE_CUSTOMER_APP_ID: ${{ vars.FIREBASE_CUSTOMER_APP_ID || secrets.FIREBASE_CUSTOMER_APP_ID }}
+          # Firebase client configuration is public app metadata, not a private secret.
+          FIREBASE_API_KEY: "AIzaSyAqwf_eAxQTXyi2_SIyRQmZW6F4-bo9QlA"
+          FIREBASE_MESSAGING_SENDER_ID: "244303330603"
+          FIREBASE_PROJECT_ID: "barberly-1f089"
+          FIREBASE_BARBER_APP_ID: "1:244303330603:android:2d94b51c3567c8184d196e"
+          FIREBASE_CUSTOMER_APP_ID: "1:244303330603:android:fc89f68b69e7ccbc4d196e"
         run: |
           set -euo pipefail
           test -n "$FIREBASE_API_KEY" || { echo "::error::FIREBASE_API_KEY is missing."; exit 1; }
@@ -167,7 +174,7 @@ jobs:
           "$APKSIGNER" verify --print-certs "$APK"
           sha256sum "$APK"
 
-      - name: Upload signed APK
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: barberly-apk-${{ matrix.app }}
@@ -204,6 +211,19 @@ jobs:
     needs: [build, backend]
     timeout-minutes: 20
     steps:
+      - name: Require protected Android release signing secrets
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$ANDROID_KEYSTORE_BASE64" || { echo "::error::Production publishing is blocked: Android release keystore secrets are not configured."; exit 1; }
+          test -n "$ANDROID_KEYSTORE_PASSWORD"
+          test -n "$ANDROID_KEY_ALIAS"
+          test -n "$ANDROID_KEY_PASSWORD"
+
       - name: Checkout BARBERLY source
         uses: actions/checkout@v5
 
@@ -262,7 +282,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p previous-release
-          gh release download V1.1.4 --repo boufatis-school-pass/BARBERLY-Updates \
+          gh release download V1.1.4 --repo barberly-dev/BARBERLY-Updates \
             --pattern "barberly-barber.apk" --pattern "barberly-customer.apk" \
             --dir previous-release
           SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
@@ -294,7 +314,7 @@ jobs:
       - name: Checkout public update channel
         uses: actions/checkout@v5
         with:
-          repository: boufatis-school-pass/BARBERLY-Updates
+          repository: barberly-dev/BARBERLY-Updates
           token: ${{ secrets.BARBERLY_UPDATES_TOKEN }}
           path: updates
           persist-credentials: true
@@ -307,9 +327,9 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$GH_TOKEN" || { echo "::error::BARBERLY_UPDATES_TOKEN is required."; exit 1; }
-          if gh release view "$RELEASE_TAG" --repo boufatis-school-pass/BARBERLY-Updates >/dev/null 2>&1; then
+          if gh release view "$RELEASE_TAG" --repo barberly-dev/BARBERLY-Updates >/dev/null 2>&1; then
             mkdir -p /tmp/existing-release
-            gh release download "$RELEASE_TAG" --repo boufatis-school-pass/BARBERLY-Updates \
+            gh release download "$RELEASE_TAG" --repo barberly-dev/BARBERLY-Updates \
               --pattern "barberly-barber.apk" --pattern "barberly-customer.apk" --dir /tmp/existing-release
             test -s /tmp/existing-release/barberly-barber.apk
             test -s /tmp/existing-release/barberly-customer.apk
@@ -320,12 +340,12 @@ jobs:
             gh release create "$RELEASE_TAG" \
               release-output/barberly-barber.apk \
               release-output/barberly-customer.apk \
-              --repo boufatis-school-pass/BARBERLY-Updates \
+              --repo barberly-dev/BARBERLY-Updates \
               --title "BARBERLY $RELEASE_VERSION" \
               --notes "BARBERLY Android release $RELEASE_VERSION. Signed APKs; SHA-256 verified by CI."
           fi
           for APK_NAME in barberly-barber.apk barberly-customer.apk; do
-            ASSET_URL="$(gh release view "$RELEASE_TAG" --repo boufatis-school-pass/BARBERLY-Updates --json assets --jq ".assets[] | select(.name == \"$APK_NAME\") | .url")"
+            ASSET_URL="$(gh release view "$RELEASE_TAG" --repo barberly-dev/BARBERLY-Updates --json assets --jq ".assets[] | select(.name == \"$APK_NAME\") | .url")"
             test -n "$ASSET_URL"
             curl --fail --location --silent --show-error "$ASSET_URL" --output /dev/null
           done
@@ -340,8 +360,8 @@ jobs:
         working-directory: updates
         run: |
           set -euo pipefail
-          BARBER_URL="https://github.com/boufatis-school-pass/BARBERLY-Updates/releases/download/$RELEASE_TAG/barberly-barber.apk"
-          CUSTOMER_URL="https://github.com/boufatis-school-pass/BARBERLY-Updates/releases/download/$RELEASE_TAG/barberly-customer.apk"
+          BARBER_URL="https://github.com/barberly-dev/BARBERLY-Updates/releases/download/$RELEASE_TAG/barberly-barber.apk"
+          CUSTOMER_URL="https://github.com/barberly-dev/BARBERLY-Updates/releases/download/$RELEASE_TAG/barberly-customer.apk"
           python3 - "$RELEASE_VERSION" "$RELEASE_BUILD" "$BARBER_URL" "$BARBER_SHA" "$CUSTOMER_URL" "$CUSTOMER_SHA" <<'PY'
           import json, pathlib, sys
           version, build, barber_url, barber_sha, customer_url, customer_sha = sys.argv[1:]
