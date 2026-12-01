@@ -29,7 +29,7 @@ Follow docs/FIREBASE_SETUP.md. The Android APK workflow requires repository vari
 
 ## Build
 
-GitHub Actions validates Dart formatter parsing without modifying source, runs Flutter analysis and tests plus Cloud Functions emulator/security tests, then creates one optimized universal Release APK for each application. Firebase deployment is not part of CI. Each APK artifact is a single APK that supports the Android ABIs included by the Flutter build.
+GitHub Actions runs lightweight validation for both Flutter apps, the shared core, backend security tests and the admin dashboard. Validation does not build release APKs. The separate manual release workflow builds the barber and customer APKs in parallel, verifies their signatures and checksums, and publishes only after explicit opt-in. Firebase deployment is separate and never runs as part of CI.
 
 ## In-app Android updates
 
