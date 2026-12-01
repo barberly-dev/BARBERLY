@@ -64,9 +64,12 @@ The live Firebase Hosting workflow is also manual-only. Its `deploy_live` input 
 to `false`, and the deployment job requires an explicit opt-in. Do not dispatch it with
 `deploy_live=true` without separate authorization.
 
-The Android signing secrets and Firebase build variables are required for the Android
-build. The update workflow also requires `BARBERLY_UPDATES_TOKEN` with Contents read/write
-access to the official update repository. Never place secret values in source files.
+The Android release keystore secrets are optional for test-only artifacts; when absent,
+Flutter uses its debug signing key and the APK must not be used to update an existing
+installation. Production publishing requires all four `ANDROID_KEYSTORE_*` secrets, the
+Firebase build variables, and a verified previous-release signing baseline. The update
+workflow also requires `BARBERLY_UPDATES_TOKEN` with Contents read/write access to the
+official update repository. Never place secret values in source files.
 
 ## Legacy updater transition
 
