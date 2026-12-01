@@ -1,8 +1,10 @@
 name: Publish BARBERLY Android update
 
 on:
-  # Builds are always manual. Publishing (and creating a versioned release/tag)
-  # requires an explicit opt-in when dispatching the workflow.
+  # Build temporary test APK artifacts from this work branch only.
+  # Public release/tag/manifests remain manual and explicitly gated.
+  push:
+    branches: [work/2.0.0-release-hardening]
   workflow_dispatch:
     inputs:
       publish_release:
