@@ -2,15 +2,13 @@ name: BARBERLY Admin Dashboard CI
 
 on:
   push:
-    branches: [main, admin-dashboard-v1]
+    branches: [main, release/2.0.0-integrated, admin-dashboard-v1]
     paths:
       - 'admin/**'
-      - 'firebase.json'
       - '.github/workflows/admin-dashboard-ci.yml'
   pull_request:
     paths:
       - 'admin/**'
-      - 'firebase.json'
       - '.github/workflows/admin-dashboard-ci.yml'
   workflow_dispatch:
 
@@ -23,8 +21,9 @@ concurrency:
 
 jobs:
   build-dashboard:
-    name: Build and validate admin web dashboard
+    name: Build admin web dashboard
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: admin
@@ -32,17 +31,17 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
-          node-version: '22'
+          node-version: '24'
       - name: Install dashboard dependencies
         run: npm install --no-audit --no-fund
       - name: Build dashboard
         run: npm run build
       - name: Verify generated bundle
         run: test -s dist/index.html
-      - name: Upload validated dashboard bundle for gated deployment
+      - name: Upload validated dashboard bundle
         uses: actions/upload-artifact@v4
         with:
           name: barberly-admin-dashboard-dist
           path: admin/dist/
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
