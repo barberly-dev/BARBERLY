@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import assert from 'node:assert/strict';
 import { test, before, after, beforeEach } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
