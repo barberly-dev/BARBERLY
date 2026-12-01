@@ -156,6 +156,44 @@ jobs:
           "$APKSIGNER" verify --print-certs "$APK"
           sha256sum "$APK"
 
+      - name: Verify compatibility with the original 1.1.4 installation
+        shell: bash
+        env:
+          APP: ${{ matrix.app }}
+          GH_TOKEN: ${{ secrets.BARBERLY_UPDATES_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$GH_TOKEN" || { echo "::error::BARBERLY_UPDATES_TOKEN is required to verify the original signing certificate."; exit 1; }
+          if [[ "$APP" == "barber" ]]; then
+            APK_NAME=barberly-barber.apk
+            CURRENT_APK=release-output/barberly-barber.apk
+            EXPECTED_PACKAGE=com.barberly.barberly_barber
+          else
+            APK_NAME=barberly-customer.apk
+            CURRENT_APK=release-output/barberly-customer.apk
+            EXPECTED_PACKAGE=com.barberly.barberly_customer
+          fi
+          BASELINE_DIR="$RUNNER_TEMP/barberly-1.1.4-baseline"
+          mkdir -p "$BASELINE_DIR"
+          gh release download V1.1.4 --repo barberly-dev/BARBERLY-Updates --pattern "$APK_NAME" --dir "$BASELINE_DIR"
+          BASELINE_APK="$BASELINE_DIR/$APK_NAME"
+          test -s "$BASELINE_APK" || { echo "::error::The original V1.1.4 $APK_NAME baseline is missing from barberly-dev/BARBERLY-Updates."; exit 1; }
+          SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner -print | sort -V | tail -n 1)"
+          AAPT="$(find "$SDK_ROOT/build-tools" -type f -name aapt -print | sort -V | tail -n 1)"
+          test -n "$APKSIGNER" && test -n "$AAPT"
+          "$APKSIGNER" verify --verbose "$BASELINE_APK"
+          CURRENT_CERT="$("$APKSIGNER" verify --print-certs "$CURRENT_APK" | sed -n 's/.*SHA-256 digest: //p' | head -n1 | tr -d ': ' | tr '[:lower:]' '[:upper:]')"
+          BASELINE_CERT="$("$APKSIGNER" verify --print-certs "$BASELINE_APK" | sed -n 's/.*SHA-256 digest: //p' | head -n1 | tr -d ': ' | tr '[:lower:]' '[:upper:]')"
+          test -n "$CURRENT_CERT" && test -n "$BASELINE_CERT"
+          if [[ "$CURRENT_CERT" != "$BASELINE_CERT" ]]; then
+            echo "::error::Signing certificate mismatch with the installed V1.1.4 app. Refusing to publish an incompatible update."
+            exit 1
+          fi
+          BASELINE_PACKAGE="$("$AAPT" dump badging "$BASELINE_APK" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -n1)"
+          test "$BASELINE_PACKAGE" = "$EXPECTED_PACKAGE" || { echo "::error::The V1.1.4 baseline APK has the wrong application ID."; exit 1; }
+          echo "Verified original V1.1.4 signing certificate and package identity for $APP."
+ 
       - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
