@@ -20,10 +20,10 @@ non-HTTPS download link, oversized APK, or checksum mismatch stops installation.
 The app source candidate is `2.0.0+9` for both applications. This is a source candidate,
 not a published or verified release.
 
-The new update repository was empty at the time this branch was checked. It currently has
-no verified baseline APKs, release assets, or manifests. Do not enable either manifest,
-create a public release/tag, or claim that in-app updating is ready until the exact APKs
-and their signing compatibility have been verified.
+The new update repository has now been initialized with `barber.json` and `customer.json`
+set to `enabled: false`. It still has no verified baseline APKs or release assets. Do not
+enable either manifest, create a public release/tag, or claim that in-app updating is ready
+until the exact APKs and their signing compatibility have been verified.
 
 Existing installations are reported to be on `1.1.4+8`. For a safe in-place update,
 the 2.0.0 APKs must use the same signing certificate as the APKs already installed on
