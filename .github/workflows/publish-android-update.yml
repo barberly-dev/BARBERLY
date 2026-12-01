@@ -185,7 +185,7 @@ jobs:
           ACTUAL_BASELINE_SHA256="$(sha256sum "$BASELINE_DIR/$APK_NAME" | cut -d' ' -f1)"
           test "$ACTUAL_BASELINE_SHA256" = "$EXPECTED_BASELINE_SHA256" || { echo "::error::The downloaded V1.1.4 baseline does not match the original published APK."; exit 1; }
           BASELINE_APK="$BASELINE_DIR/$APK_NAME"
-          test -s "$BASELINE_APK" || { echo "::error::The original V1.1.4 $APK_NAME baseline is missing from barberly-dev/BARBERLY-Updates."; exit 1; }
+          test -s "$BASELINE_APK" || { echo "::error::The original V1.1.4 $APK_NAME baseline is missing from boufatis-school-pass/BARBERLY-Updates."; exit 1; }
           SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
           APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner -print | sort -V | tail -n 1)"
           AAPT="$(find "$SDK_ROOT/build-tools" -type f -name aapt -print | sort -V | tail -n 1)"
