@@ -60,9 +60,10 @@ signed APKs are publicly available and independently checked.
 operator explicitly opts in. A normal push does not create a release or tag. The build
 workflow can produce temporary CI artifacts, but those are not public download links.
 
-The live Firebase Hosting workflow is also manual-only. Its `deploy_live` input defaults
-to `false`, and the deployment job requires an explicit opt-in. Do not dispatch it with
-`deploy_live=true` without separate authorization.
+The live Firebase Hosting workflow runs only after the dashboard CI succeeds on a push to
+`main`. It deploys the exact bundle produced by that successful CI run; pull requests and
+work-branch pushes never deploy to live. The deployment requires the protected
+`FIREBASE_SERVICE_ACCOUNT_BARBERLY_1F089` secret.
 
 The Android release keystore secrets are optional for test-only artifacts; when absent,
 Flutter uses its debug signing key and the APK must not be used to update an existing
