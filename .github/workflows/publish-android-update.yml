@@ -5,6 +5,12 @@ on:
   # Public release/tag/manifests remain manual and explicitly gated.
   push:
     branches: [work/2.0.0-release-hardening]
+    paths:
+      - 'apps/**'
+      - 'packages/**'
+      - 'functions/**'
+      - '.github/scripts/**'
+      - '.github/workflows/publish-android-update.yml'
   workflow_dispatch:
     inputs:
       publish_release:
