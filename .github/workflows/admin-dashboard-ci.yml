@@ -2,7 +2,7 @@ name: BARBERLY Admin Dashboard CI
 
 on:
   push:
-    branches: [main, admin-dashboard-v1]
+    branches: [main, release/2.0.0-integrated, admin-dashboard-v1]
     paths:
       - 'admin/**'
       - '.github/workflows/admin-dashboard-ci.yml'
