@@ -14,7 +14,7 @@ class PublishWorkflowSafetyTests(unittest.TestCase):
         source = WORKFLOW.read_text(encoding="utf-8")
         triggers = source.split("\npermissions:", maxsplit=1)[0]
 
-        self.assertIn("  push:\n    branches: [work/2.0.0-release-hardening, work/2.0.0-first-professional-candidate]", triggers)
+        self.assertIn("  push:\n    branches: [work/2.0.0-release-hardening, work/2.0.0-first-professional-candidate, work/2.0.0-ui-polish]", triggers)
         self.assertIn("  workflow_dispatch:\n    inputs:", triggers)
         self.assertNotIn("\n  schedule:", triggers)
         self.assertNotIn("\n  pull_request:", triggers)
