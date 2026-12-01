@@ -20,7 +20,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: barberly-admin-hosting-live
+  group: barberly-admin-hosting-work-branch
   cancel-in-progress: true
 
 jobs:
