@@ -5,7 +5,7 @@ on:
   # These are for installation testing, not in-place production upgrades.
   # Public release/tag/manifests remain manual and explicitly gated.
   push:
-    branches: [work/2.0.0-release-hardening, work/2.0.0-first-professional-candidate]
+    branches: [work/2.0.0-release-hardening, work/2.0.0-first-professional-candidate, work/2.0.0-ui-polish]
     paths:
       - 'apps/**'
       - 'packages/**'
