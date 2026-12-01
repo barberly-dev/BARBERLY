@@ -1,7 +1,8 @@
 name: Publish BARBERLY Android update
 
 on:
-  # Build temporary test APK artifacts from this work branch only.
+  # Build temporary debug-signed APK artifacts from this work branch only.
+  # These are for installation testing, not in-place production upgrades.
   # Public release/tag/manifests remain manual and explicitly gated.
   push:
     branches: [work/2.0.0-release-hardening]
