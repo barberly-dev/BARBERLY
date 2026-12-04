@@ -2913,9 +2913,9 @@ class _Metric extends StatelessWidget {
   Widget build(BuildContext context) => Column(children: [
         Text(value,
             style: const TextStyle(
-                color: _ink, fontWeight: FontWeight.w900, fontSize: 20)),
-        const SizedBox(height: 4),
-        Text(label, style: const TextStyle(fontSize: 11, color: _muted)),
+                color: _ink, fontWeight: FontWeight.w900, fontSize: 22)),
+        const SizedBox(height: 5),
+        Text(label, style: const TextStyle(fontSize: 13, color: _muted, fontWeight: FontWeight.w700)),
       ]);
 }
 
@@ -2985,14 +2985,14 @@ class _StatusPill extends StatelessWidget {
       _ => const Color(0xFF315D4F),
     };
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 9),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(30),
         border: Border.all(color: color.withValues(alpha: 0.18)),
       ),
       child: Text(_statusLabel(status), style: TextStyle(
-        color: color, fontSize: 11, fontWeight: FontWeight.w900,
+        color: color, fontSize: 13, fontWeight: FontWeight.w900,
       )),
     );
   }
@@ -3007,11 +3007,11 @@ class _SmallAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) => OutlinedButton.icon(
         onPressed: onPressed,
-        icon: Icon(icon, size: 16),
-        label: Text(label, style: const TextStyle(fontSize: 11)),
+        icon: Icon(icon, size: 18),
+        label: Text(label, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
         style: OutlinedButton.styleFrom(
-            minimumSize: const Size(0, 38),
-            padding: const EdgeInsets.symmetric(horizontal: 10)),
+            minimumSize: const Size(0, 46),
+            padding: const EdgeInsets.symmetric(horizontal: 14)),
       );
 }
 
