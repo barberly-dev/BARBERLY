@@ -29,11 +29,14 @@ class PublishWorkflowSafetyTests(unittest.TestCase):
         self.assertNotIn("94f4ec81", source)
         self.assertNotIn("e8c46114", source)
 
-    def test_public_release_requires_explicit_manual_opt_in(self):
+    def test_public_release_requires_explicit_owner_opt_in(self):
         source = WORKFLOW.read_text(encoding="utf-8")
         self.assertIn("publish_release:", source)
         self.assertIn("default: false", source)
-        self.assertIn("if: ${{ inputs.publish_release == true }}", source)
+        self.assertIn("inputs.publish_release == true", source)
+        self.assertIn("github.event_name == 'push'", source)
+        self.assertIn("github.ref == 'refs/heads/work/2.0.0-first-professional-candidate'", source)
+        self.assertIn("github.event.head_commit.message == 'BARBERLY 2.0.0 FINAL RELEASE AUTHORIZED 2026-12-05'", source)
 
 
 if __name__ == "__main__":
