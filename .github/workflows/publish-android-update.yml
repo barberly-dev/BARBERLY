@@ -36,6 +36,8 @@ jobs:
       fail-fast: false
       matrix:
         app: [barber, customer]
+      # Avoid simultaneous Gradle downloads from Maven Central across two jobs.
+      max-parallel: 1
     env:
       GRADLE_OPTS: -Dorg.gradle.daemon=false -Dorg.gradle.parallel=false -Dorg.gradle.workers.max=2 -Dkotlin.compiler.execution.strategy=in-process
       CI: true
@@ -142,19 +144,39 @@ jobs:
           flutter analyze
           flutter test --reporter expanded
           flutter test ../../packages/barberly_core/test --reporter expanded
+          build_release_apk() {
+            if [[ "$APP" == "barber" ]]; then
+              flutter build apk --release --tree-shake-icons \
+                --dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY" \
+                --dart-define=FIREBASE_MESSAGING_SENDER_ID="$FIREBASE_MESSAGING_SENDER_ID" \
+                --dart-define=FIREBASE_PROJECT_ID="${FIREBASE_PROJECT_ID:-barberly-1f089}" \
+                --dart-define=FIREBASE_BARBER_APP_ID="$APP_ID"
+            else
+              flutter build apk --release --tree-shake-icons \
+                --dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY" \
+                --dart-define=FIREBASE_MESSAGING_SENDER_ID="$FIREBASE_MESSAGING_SENDER_ID" \
+                --dart-define=FIREBASE_PROJECT_ID="${FIREBASE_PROJECT_ID:-barberly-1f089}" \
+                --dart-define=FIREBASE_CUSTOMER_APP_ID="$APP_ID"
+            fi
+          }
+
+          # Flutter retries transient Gradle download failures only briefly.
+          # Add bounded exponential backoff for Maven Central 429/5xx responses.
+          attempt=1
+          until build_release_apk; do
+            if [[ "$attempt" -ge 4 ]]; then
+              echo "::error::Android release build failed after 4 attempts."
+              exit 1
+            fi
+            delay=$((attempt * 30))
+            echo "::warning::Gradle build attempt $attempt failed; retrying after ${delay}s."
+            sleep "$delay"
+            attempt=$((attempt + 1))
+          done
+
           if [[ "$APP" == "barber" ]]; then
-            flutter build apk --release --tree-shake-icons \
-              --dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY" \
-              --dart-define=FIREBASE_MESSAGING_SENDER_ID="$FIREBASE_MESSAGING_SENDER_ID" \
-              --dart-define=FIREBASE_PROJECT_ID="${FIREBASE_PROJECT_ID:-barberly-1f089}" \
-              --dart-define=FIREBASE_BARBER_APP_ID="$APP_ID"
             OUTPUT_NAME=barberly-barber.apk
           else
-            flutter build apk --release --tree-shake-icons \
-              --dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY" \
-              --dart-define=FIREBASE_MESSAGING_SENDER_ID="$FIREBASE_MESSAGING_SENDER_ID" \
-              --dart-define=FIREBASE_PROJECT_ID="${FIREBASE_PROJECT_ID:-barberly-1f089}" \
-              --dart-define=FIREBASE_CUSTOMER_APP_ID="$APP_ID"
             OUTPUT_NAME=barberly-customer.apk
           fi
           mkdir -p ../../release-output
