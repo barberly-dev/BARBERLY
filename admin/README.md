@@ -32,20 +32,38 @@ The first release loads at most 500 profiles, 300 shops, and 300 reservation doc
 
 ## Firebase Hosting deployment
 
-The dashboard is hosted separately from the Android apps at the Firebase Hosting site for project `barberly-1f089`. The Hosting target publishes only `admin/dist`; it does not deploy Cloud Functions or Firestore rules.
+The production dashboard is hosted at `https://barberly-1f089.web.app`. The dashboard
+build is validated by `BARBERLY Admin Dashboard CI`; the live deployment workflow then
+publishes the exact validated bundle. It can also be started manually from GitHub Actions
+with the explicit `confirm_live` input enabled.
 
-### One-time GitHub deployment credential
+### Required GitHub deployment credential
 
-The workflow `.github/workflows/deploy-admin-dashboard.yml` builds the dashboard and deploys it to the **live** Hosting channel after changes reach `main`. It expects a repository Actions secret named:
+The repository `barberly-dev/Barberly` must contain this Actions secret:
 
 `FIREBASE_SERVICE_ACCOUNT_BARBERLY_1F089`
 
-Create a dedicated Google Cloud service account for deployment, grant it the Firebase Hosting Admin role (and Service Usage Consumer if required by the project), create a JSON key, then add the complete JSON as the repository secret under **GitHub → Settings → Secrets and variables → Actions**. Never commit the JSON key or paste it into chat. Restrict access to the repository and rotate/revoke the key if it is ever exposed.
+Its value is the complete JSON key for a dedicated Google Cloud service account. Grant only
+the permissions required for:
+- Firebase Hosting Admin, to publish the dashboard.
+- Cloud Datastore Index Admin, to create the reservation index used by the owner console.
+- Service Usage Consumer only if the project requires it for Firebase CLI operations.
 
-After the secret is saved, run **GitHub → Actions → Deploy BARBERLY Admin Dashboard → Run workflow** on `main`. A successful run publishes the dashboard at:
+Do not grant Rules Admin for this workflow. Do not commit the JSON key or paste it into chat.
+Add it under GitHub → Settings → Secrets and variables → Actions.
 
-`https://barberly-1f089.web.app`
+### Firestore index required by the dashboard
 
-The dashboard requires a verified Firebase Authentication account and the matching `admins/{uid}` document with `role: "owner"`.
+The reservations page sorts the newest 300 records across all shop reservation subcollections
+by `createdAt`. The matching collection-group index is defined in
+`firebase/firestore.indexes.json`. The deploy workflow applies only these index definitions
+before publishing Hosting. It does not deploy Firestore security rules, Cloud Functions, or
+modify reservation data. Confirm the index reaches **READY** in Firebase Console before
+using the newest-reservations view.
 
-This deployment workflow deploys Hosting only. Firestore rules and Functions are intentionally not deployed by it.
+### Owner access
+
+The dashboard requires a verified Firebase Authentication account and a matching
+`admins/{uid}` Firestore document with `{ "role": "owner" }`. The browser is read-only:
+account suspension, shop suspension, subscription changes, and publishing controls remain
+outside this release until they are implemented behind trusted server-side authorization.
