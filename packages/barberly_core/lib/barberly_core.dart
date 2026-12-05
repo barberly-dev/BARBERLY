@@ -1543,9 +1543,9 @@ class _CustomerJoinPage extends StatelessWidget {
         body: SafeArea(
             child: Padding(
           padding: const EdgeInsets.all(22),
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const SizedBox(height: 28),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(22, 28, 22, 24),
+            children: [
             const _BrandMark(),
             const SizedBox(height: 30),
             Text('خليك مرتاح… دورك علينا',
@@ -1555,7 +1555,6 @@ class _CustomerJoinPage extends StatelessWidget {
             const Text(
                 'في BARBERLY ما كاينش بحث عشوائي عن المحلات. حلاقك يبعثلك دعوة خاصة، ومن خلالها تربط حسابك بيه بكل أمان.',
                 textAlign: TextAlign.center),
-            const Spacer(),
             Card(
                 child: Padding(
               padding: const EdgeInsets.all(22),
@@ -1578,7 +1577,7 @@ class _CustomerJoinPage extends StatelessWidget {
                     label: const Text('اربط حسابك بالمحل')),
               ]),
             )),
-            const Spacer(),
+            const SizedBox(height: 22),
             Text(
                 'مرحبا بيك، ' +
                     (user.displayName ?? 'زبون BARBERLY'),
@@ -2027,7 +2026,20 @@ class _BarberShopHomeState extends State<_BarberShopHome> {
     return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
       stream: ref.snapshots(),
       builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return _InfoPage(
+            title: 'تعذر تحميل بيانات المحل',
+            message: _friendlyError(snapshot.error!),
+          );
+        }
+        if (!snapshot.hasData) return const _LoadingPage();
         final shop = snapshot.data?.data() ?? {};
+        if (shop.isEmpty) {
+          return const _InfoPage(
+            title: 'المحل غير متاح',
+            message: 'لم نعثر على بيانات هذا المحل. حدّث الصفحة أو تواصل مع الدعم.',
+          );
+        }
         final shopName = shop['name'] as String? ?? 'محلي';
         return Scaffold(
           appBar: AppBar(
