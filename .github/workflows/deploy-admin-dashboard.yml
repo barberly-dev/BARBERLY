@@ -4,6 +4,13 @@ on:
   workflow_run:
     workflows: ["BARBERLY Admin Dashboard CI"]
     types: [completed]
+  workflow_dispatch:
+    inputs:
+      confirm_live:
+        description: "Confirm deployment to the live BARBERLY Firebase Hosting site"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -15,16 +22,23 @@ concurrency:
 
 jobs:
   deploy:
-    name: Deploy only after admin CI succeeds on main
-    if: ${{ github.event.workflow_run.conclusion == 'success' && (github.event.workflow_run.head_branch == 'main' || github.event.workflow_run.head_branch == 'release/2.0.0-integrated') && github.event.workflow_run.event == 'push' }}
+    name: Verify credentials, apply dashboard index, and deploy Hosting
+    if: >-
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       (github.event.workflow_run.head_branch == 'main' ||
+        github.event.workflow_run.head_branch == 'release/2.0.0-integrated') &&
+       github.event.workflow_run.event == 'push') ||
+      (github.event_name == 'workflow_dispatch' && inputs.confirm_live == true)
     runs-on: ubuntu-latest
     steps:
       - name: Check out the exact tested commit
         uses: actions/checkout@v5
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
 
       - name: Download the validated dashboard bundle
+        if: ${{ github.event_name == 'workflow_run' }}
         uses: actions/download-artifact@v4
         with:
           name: barberly-admin-dashboard-dist
@@ -33,10 +47,50 @@ jobs:
           repository: ${{ github.repository }}
           run-id: ${{ github.event.workflow_run.id }}
 
-      - name: Verify tested production output
+      - name: Set up Node.js for manual dashboard build and Firebase CLI
+        uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+
+      - name: Build dashboard bundle for manual deployment
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        working-directory: admin
+        run: |
+          set -euo pipefail
+          npm install
+          npm run build
+
+      - name: Verify production dashboard output
         run: test -s admin/dist/index.html
 
-      - name: Deploy to Firebase Hosting
+      - name: Validate protected Firebase deployment credential
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_BARBERLY_1F089 }}
+        run: |
+          set -euo pipefail
+          test -n "$FIREBASE_SERVICE_ACCOUNT" || {
+            echo "::error::Missing repository Actions secret FIREBASE_SERVICE_ACCOUNT_BARBERLY_1F089."
+            exit 1
+          }
+          python3 -c 'import json,sys; json.loads(sys.stdin.read())' <<< "$FIREBASE_SERVICE_ACCOUNT"
+          echo "Firebase deployment credential is present and contains valid JSON."
+
+      - name: Install Firebase CLI
+        run: npm install --global firebase-tools@15.36.0
+
+      - name: Apply only the required Firestore reservation index
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_BARBERLY_1F089 }}
+        run: |
+          set -euo pipefail
+          KEY_FILE="$RUNNER_TEMP/barberly-firebase-service-account.json"
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$KEY_FILE"
+          chmod 600 "$KEY_FILE"
+          export GOOGLE_APPLICATION_CREDENTIALS="$KEY_FILE"
+          firebase deploy --only firestore:indexes --project barberly-1f089 --non-interactive
+          rm -f "$KEY_FILE"
+
+      - name: Deploy the validated dashboard to live Firebase Hosting
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_BARBERLY_1F089 }}

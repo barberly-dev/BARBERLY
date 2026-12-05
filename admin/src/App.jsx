@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { onAuthStateChanged, sendEmailVerification, signInWithEmailAndPassword, signOut } from 'firebase/auth';
-import { collection, collectionGroup, doc, getDoc, getDocs, limit, query } from 'firebase/firestore';
+import { onAuthStateChanged, sendEmailVerification, sendPasswordResetEmail, signInWithEmailAndPassword, signOut } from 'firebase/auth';
+import { collection, collectionGroup, doc, getDoc, getDocs, limit, orderBy, query } from 'firebase/firestore';
 import { Activity, CalendarDays, ChevronLeft, ExternalLink, LayoutDashboard, LogOut, Menu, RefreshCw, Scissors, Search, ShieldCheck, Store, Users, X, AlertCircle } from 'lucide-react';
 import { auth, db, configured } from './firebase';
 
@@ -19,6 +19,7 @@ export default function App() {
  const [user,setUser]=useState(null),[allowed,setAllowed]=useState(false),[checking,setChecking]=useState(true);
  const [email,setEmail]=useState(''),[password,setPassword]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const [verificationRequired,setVerificationRequired]=useState(false),[resending,setResending]=useState(false),[resendMessage,setResendMessage]=useState('');
+ const [resettingPassword,setResettingPassword]=useState(false),[resetMessage,setResetMessage]=useState('');
  const resendInProgress=useRef(false);
  const [page,setPage]=useState('home'),[mobile,setMobile]=useState(false),[loading,setLoading]=useState(false);
  const [data,setData]=useState({profiles:[],shops:[],reservations:[]}),[synced,setSynced]=useState(null);
@@ -69,6 +70,21 @@ export default function App() {
    setError(messages[e.code]||'تعذر إرسال رسالة التأكيد: '+e.message);
   }finally{resendInProgress.current=false;setResending(false);}
  };
+ const resetPassword=async()=>{
+  if(!email.trim()){setError('أدخل البريد الإلكتروني أولاً لإرسال رابط إعادة التعيين.');return;}
+  setResettingPassword(true);setError('');setResetMessage('');
+  try{
+   await sendPasswordResetEmail(auth,email.trim());
+   setResetMessage('إذا كان البريد مسجلاً، فسيصلك رابط آمن لإعادة تعيين كلمة المرور. افحص البريد الوارد ومجلد Spam.');
+  }catch(e){
+   const messages={
+    'auth/invalid-email':'صيغة البريد الإلكتروني غير صحيحة.',
+    'auth/too-many-requests':'تم طلب روابط كثيرة خلال وقت قصير. انتظر قليلاً ثم أعد المحاولة.',
+    'auth/operation-not-allowed':'إعادة تعيين كلمة المرور غير مفعّلة في Firebase Authentication.'
+   };
+   setError(messages[e.code]||'تعذر إرسال رابط إعادة التعيين. تحقق من البريد وحاول مجدداً.');
+  }finally{setResettingPassword(false);}
+ };
  const refresh=async()=>{
   if(!allowed)return;
   setLoading(true);setError('');
@@ -76,12 +92,11 @@ export default function App() {
    const [p,s,r]=await Promise.all([
     getDocs(query(collection(db,'profiles'),limit(500))),
     getDocs(query(collection(db,'shops'),limit(300))),
-    getDocs(query(collectionGroup(db,'reservations'),limit(300))),
+    getDocs(query(collectionGroup(db,'reservations'),orderBy('createdAt','desc'),limit(300))),
    ]);
    const profiles=p.docs.map(x=>({id:x.id,...x.data()}));
    const shops=s.docs.map(x=>({id:x.id,...x.data()}));
-   const reservations=r.docs.map(x=>({id:x.id,shopId:x.ref.parent.parent?.id||'',...x.data()}))
-    .sort((a,b)=>(a.createdAt?.toMillis?.()||0)-(b.createdAt?.toMillis?.()||0)).reverse();
+   const reservations=r.docs.map(x=>({id:x.id,shopId:x.ref.parent.parent?.id||'',...x.data()}));
    setData({profiles,shops,reservations});setSynced(new Date());
   }catch(e){setError('تعذر تحميل البيانات: '+e.message);}
   finally{setLoading(false);}
@@ -101,8 +116,10 @@ export default function App() {
   <label>كلمة المرور<input type="password" value={password} onChange={e=>setPassword(e.target.value)} required autoComplete="current-password"/></label>
   {error&&<div className="error"><AlertCircle size={16}/>{error}</div>}
   {resendMessage&&<div className="success-message">{resendMessage}</div>}
+  {resetMessage&&<div className="success-message">{resetMessage}</div>}
   <button className="primary" disabled={busy}>{busy?'جارٍ الدخول…':'تسجيل الدخول'}</button>
   <button type="button" className="resend-button" disabled={resending||busy} onClick={resendVerification}>{resending?'جارٍ إرسال الرسالة…':'إرسال / إعادة إرسال رسالة تأكيد البريد'}</button>
+  <button type="button" className="reset-button" disabled={resettingPassword||busy} onClick={resetPassword}>{resettingPassword?'جارٍ تجهيز الرابط…':'نسيت كلمة المرور؟ أرسل رابط إعادة التعيين'}</button>
   <div className="secure"><ShieldCheck size={16}/> دخول محمي للحسابات المصرّح بها</div>
  </form></div>;
  const current=pages.find(x=>x[0]===page);
@@ -113,18 +130,18 @@ export default function App() {
    {pages.map(([id,name,Icon])=><button key={id} className={'nav '+(page===id?'selected':'')} onClick={()=>{setPage(id);setMobile(false);}}><Icon size={18}/>{name}{page===id&&<ChevronLeft className="chev" size={16}/>}</button>)}
    <div className="side-bottom"><div className="secure"><ShieldCheck size={17}/><span>صلاحيات المالك فقط</span></div><button className="nav" onClick={()=>signOut(auth)}><LogOut size={18}/>تسجيل الخروج</button></div>
   </aside>
-  <main><header><div className="heading"><button className="menu mobile" onClick={()=>setMobile(true)}><Menu/></button><div><small>مساحة المالك</small><h2>{current?.[1]}</h2></div></div><div className="head-actions"><small>{synced?'آخر مزامنة: '+fmtDate(synced):'بانتظار المزامنة'}</small><button className="icon-btn" onClick={refresh} disabled={loading}><RefreshCw size={18}/></button><span className="avatar">{(user.email||'A')[0].toUpperCase()}</span></div></header>
+  <main><header><div className="heading"><button className="menu mobile" onClick={()=>setMobile(true)} aria-label="فتح القائمة"><Menu/></button><div><small>مساحة المالك</small><h2>{current?.[1]}</h2></div><span className="mode-pill">قراءة فقط</span></div><div className="head-actions"><small>{loading?'جارٍ مزامنة البيانات…':synced?'آخر مزامنة: '+fmtDate(synced):'بانتظار المزامنة'}</small><button className="icon-btn" aria-label="تحديث البيانات" title="تحديث البيانات" onClick={refresh} disabled={loading}><RefreshCw size={18}/></button><span className="avatar">{(user.email||'A')[0].toUpperCase()}</span></div></header>
    {error&&<div className="error banner"><AlertCircle size={17}/>{error}</div>}
    <section className="content">
-    {page==='home'&&<><div className="intro"><div><small>ملخص المنصة</small><h1>كل شيء تحت السيطرة.</h1><p>مؤشرات النشاط المباشرة من قاعدة بيانات BARBERLY.</p></div><span className="live">● متصل بقاعدة البيانات</span></div>
-     <div className="stats"><Metric icon={Users} title="الحسابات" value={stats.users} note={stats.barbers+' حلاق · '+stats.customers+' زبون'}/><Metric icon={Store} title="المحلات" value={stats.shops} note={stats.open+' محل مفتوح'}/><Metric icon={Activity} title="الأدوار النشطة" value={stats.active} note="انتظار أو نداء أو خدمة"/><Metric icon={CalendarDays} title="الحجوزات المحمّلة" value={data.reservations.length} note="حتى 300 سجل في هذه النسخة"/></div>
+    {page==='home'&&<><div className="intro"><div><small>ملخص المنصة</small><h1>كل شيء تحت السيطرة.</h1><p>ملخص السجلات المتاحة من قاعدة بيانات BARBERLY، يتحدث عند المزامنة.</p></div><span className="live">● متصل بقاعدة البيانات</span></div>
+     <div className="stats"><Metric icon={Users} title="الحسابات المحمّلة" value={stats.users} note={stats.barbers+' حلاق · '+stats.customers+' زبون ضمن أول 500 سجل'}/><Metric icon={Store} title="المحلات المحمّلة" value={stats.shops} note={stats.open+' محل مفتوح ضمن أول 300 سجل'}/><Metric icon={Activity} title="الأدوار النشطة" value={stats.active} note="ضمن أحدث 300 حجز"/><Metric icon={CalendarDays} title="الحجوزات المحمّلة" value={data.reservations.length} note="حتى 300 سجل في هذه النسخة"/></div>
      <div className="panel"><div className="panel-head"><div><h3>أحدث الحجوزات</h3><p>آخر السجلات المحمّلة من المحلات</p></div><button className="link" onClick={()=>setPage('reservations')}>عرض الحجوزات ←</button></div><Reservations rows={data.reservations.slice(0,7)} shops={data.shops}/></div>
     </>}
-    {page==='shops'&&<DataTable title="المحلات" subtitle="المحلات المسجلة في المنصة." rows={data.shops} columns={[['name','اسم المحل'],['city','المدينة'],['status','الحالة'],['ownerId','معرّف المالك'],['createdAt','تاريخ الإنشاء']]} searchKeys={['name','city','ownerId']}/>}
-    {page==='users'&&<DataTable title="الحسابات" subtitle="حسابات الحلاقين والزبائن." rows={data.profiles} columns={[['displayName','الاسم'],['role','نوع الحساب'],['email','البريد الإلكتروني'],['phoneNumber','الهاتف'],['shopName','المحل المرتبط'],['createdAt','تاريخ التسجيل']]} searchKeys={['displayName','email','phoneNumber','uid']}/>}
-    {page==='reservations'&&<><div className="page-title"><div><small>مركز المتابعة</small><h1>الحجوزات والطوابير</h1><p>السجلات المتاحة من جميع المحلات.</p></div><b>{data.reservations.length} سجل</b></div><Reservations rows={data.reservations} shops={data.shops} searchable/></>}
+    {page==='shops'&&<DataTable title="المحلات" subtitle="المحلات المسجلة في المنصة (حتى 300 سجل)." rows={data.shops} columns={[['name','اسم المحل'],['city','المدينة'],['status','الحالة'],['ownerId','معرّف المالك'],['createdAt','تاريخ الإنشاء']]} searchKeys={['name','city','ownerId']}/>}
+    {page==='users'&&<DataTable title="الحسابات" subtitle="حسابات الحلاقين والزبائن (حتى 500 سجل)." rows={data.profiles} columns={[['displayName','الاسم'],['role','نوع الحساب'],['email','البريد الإلكتروني'],['phoneNumber','الهاتف'],['shopName','المحل المرتبط'],['createdAt','تاريخ التسجيل']]} searchKeys={['displayName','email','phoneNumber','uid']}/>}
+    {page==='reservations'&&<><div className="page-title"><div><small>مركز المتابعة</small><h1>الحجوزات والطوابير</h1><p>أحدث السجلات المتاحة من جميع المحلات (حتى 300 حجز).</p></div><b>{data.reservations.length} سجل</b></div><Reservations rows={data.reservations} shops={data.shops} searchable/></>}
     {page==='updates'&&<><div className="page-title"><div><small>قناة الإصدارات</small><h1>تحديثات التطبيقات</h1><p>روابط نشر تطبيق الحلاق والزبون.</p></div></div><div className="update-cards"><a href="https://github.com/barberly-dev/BARBERLY-Updates/releases" target="_blank" rel="noreferrer"><Scissors/><b>تطبيق الحلاق</b><span>فتح قناة الإصدارات <ExternalLink size={15}/></span></a><a href="https://github.com/barberly-dev/BARBERLY-Updates/releases" target="_blank" rel="noreferrer"><Users/><b>تطبيق الزبون</b><span>فتح قناة الإصدارات <ExternalLink size={15}/></span></a></div><div className="note"><ShieldCheck/><p>هذه المرحلة للعرض فقط. تغيير حالة الحسابات أو المحلات أو نشر الإصدارات يحتاج خادماً موثوقاً بصلاحيات إدارية، ولن نمنح المتصفح صلاحيات خطرة مباشرة.</p></div></>}
-    <footer>BARBERLY · لوحة الإدارة المركزية <span>نسخة أولية 0.1.0</span></footer>
+    <footer>BARBERLY · لوحة الإدارة المركزية <span>لوحة المالك · 1.0.0</span></footer>
    </section>
   </main>
  </div>;
