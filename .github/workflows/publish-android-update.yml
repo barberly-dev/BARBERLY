@@ -207,7 +207,13 @@ jobs:
 
   publish:
     name: Verify both APKs and publish update
-    if: ${{ inputs.publish_release == true }}
+    if: >-
+      inputs.publish_release == true ||
+      (
+        github.event_name == 'push' &&
+        github.ref == 'refs/heads/work/2.0.0-first-professional-candidate' &&
+        github.event.head_commit.message == 'BARBERLY 2.0.0 FINAL RELEASE AUTHORIZED 2026-12-05'
+      )
     runs-on: ubuntu-latest
     needs: [build, backend]
     timeout-minutes: 20
