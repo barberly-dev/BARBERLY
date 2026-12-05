@@ -9,6 +9,7 @@ The registered Firebase Web app is **BARBERLY Admin Dashboard**. Its public web 
 ## Initial release scope
 
 - Firebase Email/Password sign-in; verified email is mandatory.
+- Secure password-reset email flow from the owner sign-in screen.
 - Access only when the signed-in UID has a manually provisioned `admins/{uid}` Firestore document.
 - Read-only platform overview, profiles, shops, and recent reservation records.
 - Searchable account/shop/reservation tables and links to the Android release channel.
