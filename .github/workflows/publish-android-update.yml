@@ -36,7 +36,7 @@ jobs:
       fail-fast: false
       matrix:
         app: [barber, customer]
-      # Avoid simultaneous Gradle downloads from Maven Central across two jobs.
+      # Serialize release builds to reduce Maven Central throttling.
       max-parallel: 1
     env:
       GRADLE_OPTS: -Dorg.gradle.daemon=false -Dorg.gradle.parallel=false -Dorg.gradle.workers.max=2 -Dkotlin.compiler.execution.strategy=in-process
