@@ -25,11 +25,16 @@ set to `enabled: false`. It still has no verified baseline APKs or release asset
 enable either manifest, create a public release/tag, or claim that in-app updating is ready
 until the exact APKs and their signing compatibility have been verified.
 
-Existing installations are reported to be on `1.1.4+8`. For a safe in-place update,
-the 2.0.0 APKs must use the same signing certificate as the APKs already installed on
-customers' and barbers' devices. The publishing workflow therefore checks the previous
-release assets in the official update repository before it will publish. That check will
-fail safely until the verified 1.1.4 baseline APKs are present in that repository.
+BARBERLY 2.0.0 is being prepared as a **fresh installation**, not as an in-place
+upgrade from 1.1.4. The previous release signing certificate is intentionally not used
+for this first public 2.0.0 installation. Devices that currently have a privately installed
+1.1.4 test build must uninstall it before installing 2.0.0 because Android does not allow
+an APK signed by a different certificate to replace an existing app. This decision does not
+delete or modify the historical backup repositories or their old release assets.
+
+The 2.0.0 release uses a newly generated, separately backed-up Android keystore. The release
+workflow verifies that both APKs are signed by the certificate derived from the protected
+keystore secrets; it no longer downloads or compares against 1.1.4 APKs.
 
 ## Manifest schema
 
@@ -69,8 +74,9 @@ the protected `FIREBASE_SERVICE_ACCOUNT_BARBERLY_1F089` secret.
 
 The Android release keystore secrets are optional for test-only artifacts; when absent,
 Flutter uses its debug signing key and the APK must not be used to update an existing
-installation. Production publishing requires all four `ANDROID_KEYSTORE_*` secrets, the
-Firebase build variables, and a verified previous-release signing baseline. The update
+installation. Production publishing requires all four protected secrets (`ANDROID_KEYSTORE_BASE64`,
+`ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`). The exact
+APK certificate must match the certificate inside that newly generated keystore. The update
 workflow also requires `BARBERLY_UPDATES_TOKEN` with Contents read/write access to the
 official update repository. Never place secret values in source files.
 
@@ -85,9 +91,9 @@ that test succeeds.
 ## Android installation and signing
 
 Android displays its own package-installer confirmation; the app does not silently install
-or replace itself. Every update must retain the exact Android application ID and signing
-certificate used by the installed copy. If the signing certificate changes, Android rejects
-an in-place update and a one-time uninstall/reinstall may be required.
+or replace itself. Every future update after BARBERLY 2.0.0 must retain the 2.0.0 application IDs and new signing
+certificate. The first 2.0.0 installation is fresh; an older differently signed test copy
+must be uninstalled first.
 
 Firestore security rules must remain restrictive. Do not enable client-side writes to
 `appUpdates` merely to publish update metadata.
