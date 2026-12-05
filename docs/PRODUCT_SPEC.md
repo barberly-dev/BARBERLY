@@ -65,7 +65,13 @@ The first release is Arabic-only and RTL-first.
 - Privacy-conscious notification payloads.
 - Accessibility: readable text, adequate contrast, and touch targets.
 
-## 7. MVP exclusions
+## 7. Visual identity and haircut inspiration
+
+- Use a consistent premium visual language across both Android apps: royal blue, deep navy, restrained gold accents, rounded cards, clear Arabic typography, and high-contrast controls.
+- Keep haircut inspiration as a small, built-in static selection in the customer experience.
+- User-uploaded barber portfolio photos and external image-hosting integrations are out of scope for version 2.0.0; do not add paid storage or third-party image services.
+
+## 8. MVP exclusions
 
 - Public shop discovery, search, maps, or public listings.
 - Customer selection of a specific barber.
@@ -73,7 +79,7 @@ The first release is Arabic-only and RTL-first.
 - Multi-language UI.
 - Claims that estimated waiting times are guaranteed.
 
-## 8. Acceptance criteria
+## 9. Acceptance criteria
 
 - A customer cannot join a shop using an expired, already-used, or invalid invitation.
 - A customer cannot create a second active reservation in the same shop.

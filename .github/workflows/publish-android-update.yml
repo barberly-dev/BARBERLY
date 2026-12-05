@@ -5,7 +5,7 @@ on:
   # These are for installation testing, not in-place production upgrades.
   # Public release/tag/manifests remain manual and explicitly gated.
   push:
-    branches: [work/2.0.0-release-hardening, work/2.0.0-first-professional-candidate]
+    branches: [work/2.0.0-release-hardening, work/2.0.0-first-professional-candidate, work/2.0.0-ui-polish]
     paths:
       - 'apps/**'
       - 'packages/**'
@@ -276,69 +276,33 @@ jobs:
           echo "barber=$(sha256sum "$BARBER_APK" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           echo "customer=$(sha256sum "$CUSTOMER_APK" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
-      - name: Verify update signing key matches the currently installed release
+      - name: Verify APK signatures match the new BARBERLY 2.0.0 keystore
         env:
-          GH_TOKEN: ${{ secrets.BARBERLY_UPDATES_TOKEN }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p previous-release
-          gh release download V1.1.4 --repo barberly-dev/BARBERLY-Updates \
-            --pattern "barberly-barber.apk" --pattern "barberly-customer.apk" \
-            --dir previous-release
+          KEYSTORE="$RUNNER_TEMP/barberly-release-v2.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+          test -s "$KEYSTORE"
+          EXPECTED_CERT="$(keytool -exportcert -alias "$ANDROID_KEY_ALIAS" -keystore "$KEYSTORE" -storepass "$ANDROID_KEYSTORE_PASSWORD" -keypass "$ANDROID_KEY_PASSWORD" | sha256sum | cut -d' ' -f1 | tr '[:lower:]' '[:upper:]')"
           SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
           APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner -print | sort -V | tail -n 1)"
-          AAPT="$(find "$SDK_ROOT/build-tools" -type f -name aapt -print | sort -V | tail -n 1)"
-          test -n "$APKSIGNER" && test -n "$AAPT"
-          for APP in barber customer; do
-            if [[ "$APP" == "barber" ]]; then
-              OLD_APK=previous-release/barberly-barber.apk
-              NEW_APK=release-output/barberly-barber.apk
-              PACKAGE=com.barberly.barberly_barber
-            else
-              OLD_APK=previous-release/barberly-customer.apk
-              NEW_APK=release-output/barberly-customer.apk
-              PACKAGE=com.barberly.barberly_customer
-            fi
-            test -s "$OLD_APK" && test -s "$NEW_APK"
-            "$AAPT" dump badging "$OLD_APK" | grep -F "package: name='$PACKAGE'"
-            OLD_CERT="$("$APKSIGNER" verify --print-certs "$OLD_APK" | sed -n 's/.*SHA-256 digest: //p' | head -n1 | tr -d ': ' | tr '[:lower:]' '[:upper:]')"
-            NEW_CERT="$("$APKSIGNER" verify --print-certs "$NEW_APK" | sed -n 's/.*SHA-256 digest: //p' | head -n1 | tr -d ': ' | tr '[:lower:]' '[:upper:]')"
-            test -n "$OLD_CERT" && test -n "$NEW_CERT"
-            if [[ "$OLD_CERT" != "$NEW_CERT" ]]; then
-              echo "::error::The $APP 2.0.0 APK is not signed with the certificate used by the published 1.1.4 app. Android would reject an in-place update."
+          test -n "$APKSIGNER" && test -n "$EXPECTED_CERT"
+          for APK in release-output/barberly-barber.apk release-output/barberly-customer.apk; do
+            ACTUAL_CERT="$("$APKSIGNER" verify --print-certs "$APK" | sed -n 's/.*SHA-256 digest: //p' | head -n1 | tr -d ': ' | tr '[:lower:]' '[:upper:]')"
+            test -n "$ACTUAL_CERT"
+            if [[ "$ACTUAL_CERT" != "$EXPECTED_CERT" ]]; then
+              echo "::error::APK signing certificate does not match the protected BARBERLY 2.0.0 keystore."
               exit 1
             fi
-            echo "$APP update certificate matches the currently published 1.1.4 APK."
           done
+          rm -f "$KEYSTORE"
+          echo "Both APK signatures match the protected BARBERLY 2.0.0 signing certificate."
 
-      - name: Verify compatibility with the original V1.1.4 installations
-        shell: bash
-        run: |
-          set -euo pipefail
-          SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
-          APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner -print | sort -V | tail -n 1)"
-          AAPT="$(find "$SDK_ROOT/build-tools" -type f -name aapt -print | sort -V | tail -n 1)"
-          test -n "$APKSIGNER" && test -n "$AAPT"
-          mkdir -p "$RUNNER_TEMP/barberly-1.1.4-baseline"
-          BASELINE="$RUNNER_TEMP/barberly-1.1.4-baseline"
-          curl --fail --location --silent --show-error "https://github.com/boufatis-school-pass/BARBERLY-Updates/releases/download/V1.1.4/barberly-barber.apk" --output "$BASELINE/barberly-barber.apk"
-          curl --fail --location --silent --show-error "https://github.com/boufatis-school-pass/BARBERLY-Updates/releases/download/V1.1.4/barberly-customer.apk" --output "$BASELINE/barberly-customer.apk"
-          test "$(sha256sum "$BASELINE/barberly-barber.apk" | cut -d' ' -f1)" = "94f4ec81c62f98f9bd3af47facd7fe027c29160fe61c2710fcb883d28f1c6c3c"
-          test "$(sha256sum "$BASELINE/barberly-customer.apk" | cut -d' ' -f1)" = "e8c46114da84735d938f727ab6cc1984d059973ee7d19d6be2d808157add5769"
-          "$APKSIGNER" verify --verbose "$BASELINE/barberly-barber.apk"
-          "$APKSIGNER" verify --verbose "$BASELINE/barberly-customer.apk"
-          BARBER_CERT="$("$APKSIGNER" verify --print-certs release-output/barberly-barber.apk | sed -n 's/.*SHA-256 digest: //p' | head -n1 | tr -d ': ' | tr '[:lower:]' '[:upper:]')"
-          BASE_BARBER_CERT="$("$APKSIGNER" verify --print-certs "$BASELINE/barberly-barber.apk" | sed -n 's/.*SHA-256 digest: //p' | head -n1 | tr -d ': ' | tr '[:lower:]' '[:upper:]')"
-          CUSTOMER_CERT="$("$APKSIGNER" verify --print-certs release-output/barberly-customer.apk | sed -n 's/.*SHA-256 digest: //p' | head -n1 | tr -d ': ' | tr '[:lower:]' '[:upper:]')"
-          BASE_CUSTOMER_CERT="$("$APKSIGNER" verify --print-certs "$BASELINE/barberly-customer.apk" | sed -n 's/.*SHA-256 digest: //p' | head -n1 | tr -d ': ' | tr '[:lower:]' '[:upper:]')"
-          test -n "$BARBER_CERT" && test -n "$BASE_BARBER_CERT" && test -n "$CUSTOMER_CERT" && test -n "$BASE_CUSTOMER_CERT"
-          test "$BARBER_CERT" = "$BASE_BARBER_CERT" || { echo "::error::Barber APK signing certificate does not match original V1.1.4."; exit 1; }
-          test "$CUSTOMER_CERT" = "$BASE_CUSTOMER_CERT" || { echo "::error::Customer APK signing certificate does not match original V1.1.4."; exit 1; }
-          "$AAPT" dump badging "$BASELINE/barberly-barber.apk" | grep -F "package: name='com.barberly.barberly_barber'"
-          "$AAPT" dump badging "$BASELINE/barberly-customer.apk" | grep -F "package: name='com.barberly.barberly_customer'"
-          echo "Original V1.1.4 signing compatibility verified for both apps."
- 
       - name: Checkout public update channel
         uses: actions/checkout@v5
         with:

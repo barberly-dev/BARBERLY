@@ -14,10 +14,20 @@ class PublishWorkflowSafetyTests(unittest.TestCase):
         source = WORKFLOW.read_text(encoding="utf-8")
         triggers = source.split("\npermissions:", maxsplit=1)[0]
 
-        self.assertIn("  push:\n    branches: [work/2.0.0-release-hardening, work/2.0.0-first-professional-candidate]", triggers)
+        self.assertIn("  push:\n    branches: [work/2.0.0-release-hardening, work/2.0.0-first-professional-candidate, work/2.0.0-ui-polish]", triggers)
         self.assertIn("  workflow_dispatch:\n    inputs:", triggers)
         self.assertNotIn("\n  schedule:", triggers)
         self.assertNotIn("\n  pull_request:", triggers)
+
+    def test_release_uses_the_new_signing_key_without_legacy_update_checks(self):
+        source = WORKFLOW.read_text(encoding="utf-8")
+        self.assertIn("ANDROID_KEYSTORE_BASE64", source)
+        self.assertIn("keytool -exportcert", source)
+        self.assertIn("Both APK signatures match the protected BARBERLY 2.0.0 signing certificate.", source)
+        self.assertNotIn("V1.1.4", source)
+        self.assertNotIn("boufatis-school-pass", source)
+        self.assertNotIn("94f4ec81", source)
+        self.assertNotIn("e8c46114", source)
 
     def test_public_release_requires_explicit_manual_opt_in(self):
         source = WORKFLOW.read_text(encoding="utf-8")

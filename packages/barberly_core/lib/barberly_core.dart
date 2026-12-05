@@ -13,7 +13,7 @@ import 'notifications.dart';
 import 'spark_backend.dart';
 
 const _ink = Color(0xFF172033);
-const _gold = Color(0xFFFFB020);
+const _gold = Color(0xFFD7B66A);
 const _cream = Color(0xFFF4F7FF);
 const _muted = Color(0xFF65718A);
 const _line = Color(0xFFDCE4F2);
@@ -74,7 +74,7 @@ class BarberlyFirebase {
 
 ThemeData _theme() {
   const primary = Color(0xFF2855F5);
-  const secondary = Color(0xFFFFA51F);
+  const secondary = Color(0xFFD7B66A);
   const success = Color(0xFF12A875);
   const surface = Color(0xFFFFFFFF);
   final scheme = ColorScheme.fromSeed(
@@ -1543,9 +1543,9 @@ class _CustomerJoinPage extends StatelessWidget {
         body: SafeArea(
             child: Padding(
           padding: const EdgeInsets.all(22),
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const SizedBox(height: 28),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(22, 28, 22, 24),
+            children: [
             const _BrandMark(),
             const SizedBox(height: 30),
             Text('خليك مرتاح… دورك علينا',
@@ -1555,7 +1555,6 @@ class _CustomerJoinPage extends StatelessWidget {
             const Text(
                 'في BARBERLY ما كاينش بحث عشوائي عن المحلات. حلاقك يبعثلك دعوة خاصة، ومن خلالها تربط حسابك بيه بكل أمان.',
                 textAlign: TextAlign.center),
-            const Spacer(),
             Card(
                 child: Padding(
               padding: const EdgeInsets.all(22),
@@ -1578,7 +1577,7 @@ class _CustomerJoinPage extends StatelessWidget {
                     label: const Text('اربط حسابك بالمحل')),
               ]),
             )),
-            const Spacer(),
+            const SizedBox(height: 22),
             Text(
                 'مرحبا بيك، ' +
                     (user.displayName ?? 'زبون BARBERLY'),
@@ -2027,7 +2026,20 @@ class _BarberShopHomeState extends State<_BarberShopHome> {
     return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
       stream: ref.snapshots(),
       builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return _InfoPage(
+            title: 'تعذر تحميل بيانات المحل',
+            message: _friendlyError(snapshot.error!),
+          );
+        }
+        if (!snapshot.hasData) return const _LoadingPage();
         final shop = snapshot.data?.data() ?? {};
+        if (shop.isEmpty) {
+          return const _InfoPage(
+            title: 'المحل غير متاح',
+            message: 'لم نعثر على بيانات هذا المحل. حدّث الصفحة أو تواصل مع الدعم.',
+          );
+        }
         final shopName = shop['name'] as String? ?? 'محلي';
         return Scaffold(
           appBar: AppBar(
@@ -2149,9 +2161,6 @@ class _QueueTab extends StatelessWidget {
               : 'المحل متوقف مؤقتاً عن استقبال الحجوزات',
           status: open ? 'مفتوح' : 'مغلق',
           isOpen: open),
-      const SizedBox(height: 18),
-      const _HaircutGallery(),
-      const SizedBox(height: 18),
       Row(children: [
         Expanded(
             child: _MetricCard(
@@ -2916,9 +2925,9 @@ class _Metric extends StatelessWidget {
   Widget build(BuildContext context) => Column(children: [
         Text(value,
             style: const TextStyle(
-                color: _ink, fontWeight: FontWeight.w900, fontSize: 20)),
-        const SizedBox(height: 4),
-        Text(label, style: const TextStyle(fontSize: 11, color: _muted)),
+                color: _ink, fontWeight: FontWeight.w900, fontSize: 22)),
+        const SizedBox(height: 5),
+        Text(label, style: const TextStyle(fontSize: 13, color: _muted, fontWeight: FontWeight.w700)),
       ]);
 }
 
@@ -2930,24 +2939,28 @@ class _MetricCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 15),
+    constraints: const BoxConstraints(minHeight: 82),
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
     decoration: BoxDecoration(
       color: Colors.white,
-      borderRadius: BorderRadius.circular(21),
-      border: Border.all(color: _line),
+      borderRadius: BorderRadius.circular(23),
+      border: Border.all(color: const Color(0xFFD5DFF0), width: 1.2),
+      boxShadow: const [
+        BoxShadow(color: Color(0x0A172033), blurRadius: 12, offset: Offset(0, 4)),
+      ],
     ),
     child: Row(
       children: [
         Container(
-          width: 42,
-          height: 42,
+          width: 44,
+          height: 44,
           decoration: BoxDecoration(
-            color: const Color(0xFFF0F5EC),
-            borderRadius: BorderRadius.circular(14),
+            color: const Color(0xFFEAF0FF),
+            borderRadius: BorderRadius.circular(15),
           ),
-          child: Icon(icon, color: const Color(0xFF315D4F), size: 21),
+          child: Icon(icon, color: const Color(0xFF2855F5), size: 22),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 11),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -2957,12 +2970,12 @@ class _MetricCard extends StatelessWidget {
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerRight,
                 child: Text(value, style: const TextStyle(
-                  color: _ink, fontSize: 21, fontWeight: FontWeight.w900, height: 1.1,
+                  color: _ink, fontSize: 24, fontWeight: FontWeight.w900, height: 1.08,
                 )),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 5),
               Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: _muted, fontSize: 10, fontWeight: FontWeight.w700)),
+                style: const TextStyle(color: Color(0xFF4F5D75), fontSize: 12, fontWeight: FontWeight.w800)),
             ],
           ),
         ),
@@ -2984,14 +2997,14 @@ class _StatusPill extends StatelessWidget {
       _ => const Color(0xFF315D4F),
     };
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 9),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(30),
         border: Border.all(color: color.withValues(alpha: 0.18)),
       ),
       child: Text(_statusLabel(status), style: TextStyle(
-        color: color, fontSize: 11, fontWeight: FontWeight.w900,
+        color: color, fontSize: 13, fontWeight: FontWeight.w900,
       )),
     );
   }
@@ -3006,11 +3019,11 @@ class _SmallAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) => OutlinedButton.icon(
         onPressed: onPressed,
-        icon: Icon(icon, size: 16),
-        label: Text(label, style: const TextStyle(fontSize: 11)),
+        icon: Icon(icon, size: 18),
+        label: Text(label, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
         style: OutlinedButton.styleFrom(
-            minimumSize: const Size(0, 38),
-            padding: const EdgeInsets.symmetric(horizontal: 10)),
+            minimumSize: const Size(0, 48),
+            padding: const EdgeInsets.symmetric(horizontal: 14)),
       );
 }
 
