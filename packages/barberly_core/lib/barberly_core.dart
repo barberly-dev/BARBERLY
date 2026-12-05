@@ -13,7 +13,7 @@ import 'notifications.dart';
 import 'spark_backend.dart';
 
 const _ink = Color(0xFF172033);
-const _gold = Color(0xFFFFB020);
+const _gold = Color(0xFFD7B66A);
 const _cream = Color(0xFFF4F7FF);
 const _muted = Color(0xFF65718A);
 const _line = Color(0xFFDCE4F2);
@@ -74,7 +74,7 @@ class BarberlyFirebase {
 
 ThemeData _theme() {
   const primary = Color(0xFF2855F5);
-  const secondary = Color(0xFFFFA51F);
+  const secondary = Color(0xFFD7B66A);
   const success = Color(0xFF12A875);
   const surface = Color(0xFFFFFFFF);
   final scheme = ColorScheme.fromSeed(
@@ -3010,7 +3010,7 @@ class _SmallAction extends StatelessWidget {
         icon: Icon(icon, size: 18),
         label: Text(label, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
         style: OutlinedButton.styleFrom(
-            minimumSize: const Size(0, 46),
+            minimumSize: const Size(0, 48),
             padding: const EdgeInsets.symmetric(horizontal: 14)),
       );
 }
